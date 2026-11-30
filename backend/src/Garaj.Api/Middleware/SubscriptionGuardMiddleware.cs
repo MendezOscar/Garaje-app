@@ -25,13 +25,22 @@ public class SubscriptionGuardMiddleware(RequestDelegate next)
     public async Task InvokeAsync(
         HttpContext context, ITenantContext tenantContext, GarajDbContext db, IDateTimeProvider clock)
     {
-        if (await IsBlockedAsync(context, tenantContext, db, clock) is { } status)
-            throw new SubscriptionRequiredException(SubscriptionMessages.Blocked(status));
+        if (await IsBlockedAsync(context, tenantContext, db, clock) is { } bloqueo)
+        {
+            throw new SubscriptionRequiredException(
+                SubscriptionMessages.Blocked(bloqueo.Estado, bloqueo.Taller));
+        }
 
         await next(context);
     }
 
-    private static async Task<SubscriptionStatus?> IsBlockedAsync(
+    /// <summary>
+    /// El estado que bloquea, con el nombre del taller: el aviso le dice qué escribir en la
+    /// descripción del depósito, y ahí va su propio nombre.
+    /// </summary>
+    private readonly record struct Bloqueo(SubscriptionStatus Estado, string Taller);
+
+    private static async Task<Bloqueo?> IsBlockedAsync(
         HttpContext context, ITenantContext tenantContext, GarajDbContext db, IDateTimeProvider clock)
     {
         if (SafeMethods.Contains(context.Request.Method)) return null;
@@ -57,6 +66,6 @@ public class SubscriptionGuardMiddleware(RequestDelegate next)
         // consulta barata, en las dos direcciones (cobrar de más y cobrar de menos).
         var status = SubscriptionRules.For(tenant, clock.Today());
 
-        return status.CanWrite ? null : status;
+        return status.CanWrite ? null : new Bloqueo(status, tenant.Name);
     }
 }

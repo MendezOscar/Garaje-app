@@ -325,7 +325,7 @@ public class AuthService(
             // Solo al Dueño: la mensualidad es asunto suyo y nuestro. Al Técnico y al Cliente
             // les llega null, así que ninguna pantalla puede enseñarles lo que no recibió.
             role == AppRoles.Owner
-                ? SubscriptionMessages.ToDto(SubscriptionRules.For(tenant, clock.Today()))
+                ? SubscriptionMessages.ToDto(SubscriptionRules.For(tenant, clock.Today()), tenant.Name)
                 : null,
             // El técnico de un taller que apagó los precios no los ve. Lo sabe desde que
             // entra, para no pedirle un precio que el servidor no le va a aceptar.
