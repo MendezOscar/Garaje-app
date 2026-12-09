@@ -326,6 +326,31 @@ public class FacturarDesdeOtroPortalTests
         Assert.Equal(buena.Total - buena.TaxTotal, suyas[0].Net);
     }
 
+    /// <summary>
+    /// El ingreso dice de quién vino. El servicio solo no alcanza: «StockRuta» no dice cuál de
+    /// sus clientes pagó, y en una pantalla que existe para saber qué entró eso es la mitad.
+    /// </summary>
+    [RequiereBaseLocal]
+    public async Task El_ingreso_separa_a_cada_cliente()
+    {
+        var (productoId, llave) = await ServicioConLlaveAsync();
+
+        await using var db = Contexto();
+        var servicio = Servicio(db);
+
+        var hoy = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        await servicio.IssueAsync(llave, $"idem-{Guid.NewGuid():N}", Peticion("Lubri Smart"));
+        await servicio.IssueAsync(llave, $"idem-{Guid.NewGuid():N}", Peticion("Frío Automotriz"));
+
+        var ingresos = await servicio.IncomeAsync(hoy.Year);
+        var suyas = ingresos.Rows.Where(r => r.ProductId == productoId).ToList();
+
+        Assert.Equal(2, suyas.Count);
+        Assert.Contains(suyas, r => r.CustomerName == "Lubri Smart");
+        Assert.Contains(suyas, r => r.CustomerName == "Frío Automotriz");
+    }
+
     [RequiereBaseLocal]
     public async Task El_libro_suma_lo_emitido_y_deja_fuera_lo_anulado()
     {

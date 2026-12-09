@@ -269,7 +269,7 @@ public class PlatformBillingService(
     }
 
     /// <summary>
-    /// Lo que entró por los tres servicios en un año, mes a mes y por servicio.
+    /// Lo que entró por los tres servicios en un año, mes a mes, por servicio y por cliente.
     /// </summary>
     /// <remarks>
     /// No es el libro de ventas y no se le parece: el libro es de los números autorizados y
@@ -294,11 +294,19 @@ public class PlatformBillingService(
         var filas = await db.SubscriptionInvoices
             .AsNoTracking()
             .Where(f => !f.IsVoided && f.IssuedOn >= desde && f.IssuedOn <= hasta)
-            .GroupBy(f => new { f.IssuedOn.Month, f.ProductId, f.ProductName, Fiscal = f.FiscalCai != null })
+            .GroupBy(f => new
+            {
+                f.IssuedOn.Month,
+                f.ProductId,
+                f.ProductName,
+                f.CustomerName,
+                Fiscal = f.FiscalCai != null,
+            })
             .Select(g => new IncomeRowDto(
                 g.Key.Month,
                 g.Key.ProductId,
                 g.Key.ProductName ?? "Sin servicio",
+                g.Key.CustomerName,
                 g.Key.Fiscal,
                 g.Sum(f => f.Total - f.TaxTotal),
                 g.Sum(f => f.TaxTotal),

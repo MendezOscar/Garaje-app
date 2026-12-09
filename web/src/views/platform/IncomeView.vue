@@ -62,6 +62,30 @@ function totalDelServicio(servicio: string): number {
     .reduce((suma, r) => suma + r.net, 0)
 }
 
+/**
+ * De quién vino lo del año. El servicio solo no alcanza —«GarajApp» no dice de cuál taller— y
+ * el nombre solo tampoco: el mismo cliente puede pagar por dos de los tres servicios.
+ */
+const porCliente = computed(() => {
+  const por = new Map<string, { cliente: string; servicio: string; docs: number; neto: number }>()
+
+  for (const r of datos.value?.rows ?? []) {
+    const clave = `${r.productName}\u0000${r.customerName}`
+    const fila = por.get(clave) ?? {
+      cliente: r.customerName,
+      servicio: r.productName,
+      docs: 0,
+      neto: 0,
+    }
+    fila.docs += r.count
+    fila.neto += r.net
+    por.set(clave, fila)
+  }
+
+  // El que más dejó, arriba: es la pregunta que se hace al abrir esto.
+  return [...por.values()].sort((a, b) => b.neto - a.neto)
+})
+
 /** Los meses que tuvieron algo. Enero a hoy sin nada no dice nada. */
 const meses = computed(() =>
   [...Array(12).keys()].map((i) => i + 1).filter((m) => totalDelMes(m) !== 0),
@@ -184,6 +208,39 @@ onMounted(load)
         </table>
       </div>
 
+      <template v-if="meses.length">
+        <h2 class="titulo-tabla">De quién vino</h2>
+
+        <div class="tabla">
+          <table>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Servicio</th>
+                <th class="num">Documentos</th>
+                <th class="num">Neto</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="f in porCliente" :key="`${f.servicio}·${f.cliente}`">
+                <td>{{ f.cliente }}</td>
+                <td class="muted">{{ f.servicio }}</td>
+                <td class="num">{{ f.docs }}</td>
+                <td class="num fuerte">{{ formatMoney(f.neto) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Total</td>
+                <td></td>
+                <td class="num">{{ cifras.documentos }}</td>
+                <td class="num">{{ formatMoney(cifras.neto) }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </template>
+
       <p class="muted small pie">
         Los documentos anulados no cuentan: el número existió, la venta no. Lo que se suma es
         el neto, porque el ISV se cobra y se entrega. Para lo que pide el SAR, mire el
@@ -245,6 +302,11 @@ h1 {
 
 .cifra.fuerte strong {
   font-size: 1.625rem;
+}
+
+.titulo-tabla {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1rem;
 }
 
 .tabla {

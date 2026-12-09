@@ -1557,6 +1557,8 @@ export interface IncomeRow {
   month: number
   productId: string | null
   productName: string
+  /** El cliente, como quedó escrito en el documento. Con el servicio arma la procedencia. */
+  customerName: string
   fiscal: boolean
   /** Sin ISV. Es lo que de verdad entra: el impuesto se cobra y se entrega. */
   net: number

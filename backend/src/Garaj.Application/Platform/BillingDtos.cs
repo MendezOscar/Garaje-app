@@ -188,8 +188,12 @@ public record IssuedInvoiceDto(
 /// comprobante: las dos son venta, pero solo la primera va al libro del SAR.
 /// </summary>
 /// <param name="Net">Sin ISV. Es lo que de verdad entra: el impuesto se cobra y se entrega.</param>
+/// <param name="CustomerName">
+/// De quién vino. Va con el servicio porque los dos juntos son la procedencia: «GarajApp» no
+/// dice de cuál taller, y el nombre del taller solo no dice por cuál de los tres servicios.
+/// </param>
 public record IncomeRowDto(
-    int Month, Guid? ProductId, string ProductName, bool Fiscal,
+    int Month, Guid? ProductId, string ProductName, string CustomerName, bool Fiscal,
     decimal Net, decimal Tax, decimal Total, int Count);
 
 /// <summary>El año completo, para el control propio. No es el libro de ventas.</summary>

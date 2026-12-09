@@ -213,13 +213,27 @@ const busqueda = ref('')
 /** Qué se está mirando. «Por cobrar» es todo lo que no está al día. */
 const filtro = ref<'todos' | 'porCobrar' | 'acuerdo' | 'prueba' | 'suspendidos'>('todos')
 
+/**
+ * Las nuestras —«Taller Demo», «Taller de equipos Demo»— quedan fuera de la lista salvo que se
+ * pidan. No se les cobra ni se les llama, así que en una pantalla que existe para cobrar solo
+ * estorban: quien las necesite las enciende con el botón.
+ */
+const verDemos = ref(false)
+
+const demos = computed(() => tenants.value.filter((t) => esDemo(t.name)).length)
+
+/** Sobre esto se cuenta y se lista: los de demostración entran solo si se pidieron. */
+const considerados = computed(() =>
+  verDemos.value ? tenants.value : tenants.value.filter((t) => !esDemo(t.name)),
+)
+
 /** El número de cada pestaña: dice dónde mirar antes de tocarla. */
 const cuentas = computed(() => ({
-  todos: tenants.value.length,
-  porCobrar: tenants.value.filter(necesitaAtencion).length,
-  acuerdo: tenants.value.filter((t) => !!t.unblockedThrough).length,
-  prueba: tenants.value.filter(esDePrueba).length,
-  suspendidos: tenants.value.filter((t) => t.state === 'Suspended' || !t.isActive).length,
+  todos: considerados.value.length,
+  porCobrar: considerados.value.filter(necesitaAtencion).length,
+  acuerdo: considerados.value.filter((t) => !!t.unblockedThrough).length,
+  prueba: considerados.value.filter(esDePrueba).length,
+  suspendidos: considerados.value.filter((t) => t.state === 'Suspended' || !t.isActive).length,
 }))
 
 /** Por qué columna se ordena, y hacia dónde. */
@@ -237,7 +251,7 @@ function ordenarPor(columna: typeof orden.value) {
 const visibles = computed(() => {
   const texto = busqueda.value.trim().toLowerCase()
 
-  const filtrados = tenants.value.filter((t) => {
+  const filtrados = considerados.value.filter((t) => {
     if (texto && !`${t.name} ${t.legalName ?? ''} ${t.phone ?? ''}`.toLowerCase().includes(texto))
       return false
 
@@ -640,6 +654,19 @@ onMounted(load)
             {{ cuentas[f.clave] }}
           </span>
         </button>
+
+        <!-- Aparte de las pestañas a propósito: no es otro filtro, es enseñar lo que se oculta. -->
+        <button
+          v-if="demos"
+          type="button"
+          class="pestana demos"
+          :class="{ activa: verDemos }"
+          :aria-pressed="verDemos"
+          @click="verDemos = !verDemos"
+        >
+          Demostración
+          <span class="cuenta">{{ demos }}</span>
+        </button>
       </div>
     </div>
 
@@ -821,6 +848,14 @@ onMounted(load)
   background: color-mix(in srgb, var(--brand) 10%, transparent);
   color: var(--brand);
   font-weight: 600;
+}
+
+/* Separado de las pestañas por una raya: no es otro filtro, es el interruptor de lo oculto. */
+.pestana.demos {
+  margin-left: 0.5rem;
+  padding-left: 0.95rem;
+  border-left: 1px solid var(--border);
+  border-radius: 0 999px 999px 0;
 }
 
 .ordenar {
