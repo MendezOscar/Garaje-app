@@ -38,6 +38,7 @@ public class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
         b.Property(x => x.Vin).HasMaxLength(25);
         b.Property(x => x.Color).HasMaxLength(40);
         b.Property(x => x.EngineNumber).HasMaxLength(40);
+        b.Property(x => x.Displacement).HasMaxLength(20);
         b.Property(x => x.Notes).HasMaxLength(1000);
 
         b.HasOne(x => x.Customer)

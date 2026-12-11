@@ -255,6 +255,8 @@ export const vehiclesApi = {
     plate?: string
     vin?: string
     color?: string
+    engineNumber?: string
+    displacement?: string
     mileage?: number
   }) {
     const { data } = await api.post<Vehicle>('/api/vehicles', body)
@@ -1361,6 +1363,13 @@ export const salesApi = {
   async downloadPdf(id: string, number: string) {
     await download(`/api/sales/${id}/pdf`, `${number}.pdf`)
   },
+  /**
+   * La carta de venta del vehículo, para el traspaso. Solo existe en los talleres que venden
+   * vehículos: en los demás el servidor contesta 404.
+   */
+  async downloadLetter(id: string, number: string) {
+    await download(`/api/sales/${id}/carta.pdf`, `Carta de venta ${number}.pdf`)
+  },
 }
 
 export const reportsApi = {
@@ -1942,6 +1951,8 @@ export const platformApi = {
       assistantMonthlyCapHnl?: number
       /** El armado de motos. No se reescribe al cambiar de plan: no sale de ninguno. */
       assemblyEnabled?: boolean
+      /** Si vende vehículos. Como el armado: por contrato, no por plan. */
+      vehicleSalesEnabled?: boolean
     },
   ) {
     const { data } = await api.put<PlatformTenant>(

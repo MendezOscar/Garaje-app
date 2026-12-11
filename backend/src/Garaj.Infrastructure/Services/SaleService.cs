@@ -155,7 +155,8 @@ public class SaleService(
                     && s.DueDate < now
                     && s.Total > (s.Payments.Sum(p => (decimal?)p.Amount) ?? 0),
                 s.IsVoided,
-                s.WarrantyUntil))
+                s.WarrantyUntil,
+                s.VehicleId))
             .ToListAsync(ct);
 
         return new PagedResult<SaleListItemDto>(items, total, query.Page, query.PageSize);
@@ -669,6 +670,83 @@ public class SaleService(
             () => Task.FromResult(InvoicePdf.Render(
                 sale, tenant.Name, tenant.LegalName, tenant.Phone, tenant.TaxId,
                 tenant.Email, tenant.Address, logo)));
+    }
+
+    /// <summary>
+    /// La carta de venta del vehículo. Es del mostrador —Dueño y Encargado—, no del técnico.
+    /// </summary>
+    /// <remarks>
+    /// No se cachea a propósito, al revés que la factura: la carta se arma con datos del
+    /// vehículo y del cliente, que se corrigen por su cuenta sin tocar la venta. Un VIN
+    /// arreglado tiene que salir bien en la siguiente impresión, no en media hora.
+    /// </remarks>
+    public async Task<byte[]> LetterPdfAsync(Guid id, CancellationToken ct = default)
+    {
+        AccessScope.From(tenantContext).EnsureManagement();
+
+        var tenant = await db.Tenants.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == tenantContext.TenantId, ct)
+            ?? throw new NotFoundException("El taller no existe.");
+
+        // Para el taller que solo repara, esto no existe: 404 y no 403, como todo lo que queda
+        // fuera de su alcance.
+        if (!tenant.VehicleSalesEnabled) throw new NotFoundException();
+
+        var sale = await db.Sales.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct)
+            ?? throw new NotFoundException("La venta no existe.");
+
+        if (sale.IsVoided)
+            throw new AppException("La venta está anulada: su carta ya no ampara nada.");
+
+        if (sale.VehicleId is not { } vehicleId)
+            throw new AppException("La venta no tiene vehículo, así que no hay carta que hacer.");
+
+        if (sale.CustomerId is not { } customerId)
+            throw new AppException("La carta la firma un comprador: esta venta se registró sin cliente.");
+
+        var vehicle = await db.Vehicles.AsNoTracking()
+            .FirstOrDefaultAsync(v => v.Id == vehicleId, ct)
+            ?? throw new NotFoundException("El vehículo de la venta ya no existe.");
+
+        var customer = await db.Customers.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == customerId, ct)
+            ?? throw new NotFoundException("El cliente de la venta ya no existe.");
+
+        var carta = new SaleLetterDto(
+            sale.Number,
+            sale.SaleDate,
+            sale.Total,
+            // La moneda es del taller: la venta no la guarda.
+            tenant.Currency,
+            sale.PaymentMethod,
+            sale.Notes,
+            // El nombre de facturación manda si lo hay: es el que la venta ya imprime.
+            string.IsNullOrWhiteSpace(customer.BillingName)
+                ? customer.FullName
+                : customer.BillingName,
+            customer.DocumentId,
+            customer.TaxId,
+            customer.Address,
+            customer.Phone,
+            vehicle.Type,
+            vehicle.Brand,
+            vehicle.Model,
+            vehicle.Year,
+            vehicle.Plate,
+            vehicle.Vin,
+            vehicle.EngineNumber,
+            vehicle.Displacement,
+            vehicle.Color);
+
+        // Solo se baja el logo si el taller tiene uno: sin esto, cada carta de un taller sin
+        // logo sería un viaje al bucket para traer nada.
+        var logo = tenant.LogoStorageKey is null
+            ? null
+            : await tenants.TryGetLogoBytesAsync(tenant.Id, ct);
+
+        return SaleLetterPdf.Render(
+            carta, tenant.Name, tenant.LegalName, tenant.TaxId, tenant.Address, tenant.Phone,
+            logo);
     }
 
     public async Task<byte[]> InvoicePdfByOrderTokenAsync(

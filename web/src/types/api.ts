@@ -58,6 +58,11 @@ export interface CurrentUser {
    */
   assemblyEnabled: boolean
   /**
+   * Si el taller vende vehículos, y no solo los repara. De esto sale el botón de la carta de
+   * venta. Solo lo llevan el Dueño y el Encargado: vender es del mostrador.
+   */
+  vehicleSalesEnabled: boolean
+  /**
    * Los pasos opcionales que usa el taller, como máscara. Viene en la sesión por lo mismo que
    * `worksWith`: la ficha del taller solo la lee el Dueño y el Encargado también mueve
    * órdenes. Es la forma del camino que se pinta, no un permiso: lo que se puede hacer lo

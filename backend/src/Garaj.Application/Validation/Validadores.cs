@@ -204,6 +204,8 @@ public class SaveVehicleValidator : AbstractValidator<SaveVehicleRequest>
         RuleFor(x => x.Plate).MaximumLength(15);
         RuleFor(x => x.Vin).MaximumLength(25);
         RuleFor(x => x.Color).MaximumLength(40);
+        RuleFor(x => x.EngineNumber).MaximumLength(40);
+        RuleFor(x => x.Displacement).MaximumLength(20);
         RuleFor(x => x.Notes).MaximumLength(1000);
 
         // Un año de cuatro cifras con holgura por arriba: los modelos salen antes que el año.

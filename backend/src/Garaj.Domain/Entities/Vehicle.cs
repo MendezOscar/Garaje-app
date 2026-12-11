@@ -20,6 +20,12 @@ public class Vehicle : TenantEntity
     public string? Color { get; set; }
     public string? EngineNumber { get; set; }
 
+    /// <summary>
+    /// El cilindraje, como viene escrito en la tarjeta: «150CC». Texto y no número porque así
+    /// es como se copia de la etiqueta y así es como tiene que salir impreso.
+    /// </summary>
+    public string? Displacement { get; set; }
+
     /// <summary>Último kilometraje registrado. Se actualiza al abrir cada orden de trabajo.</summary>
     public int? Mileage { get; set; }
 

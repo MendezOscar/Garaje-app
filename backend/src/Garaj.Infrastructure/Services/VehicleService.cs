@@ -46,7 +46,8 @@ public class VehicleService(GarajDbContext db, ITenantContext tenantContext) : I
             .Take(query.PageSize)
             .Select(v => new VehicleDto(
                 v.Id, v.CustomerId, v.Customer.FullName, v.Type, v.Brand, v.Model, v.Year,
-                v.Plate, v.Vin, v.Color, v.Mileage, v.Notes, v.IsActive))
+                v.Plate, v.Vin, v.Color, v.EngineNumber, v.Displacement, v.Mileage, v.Notes,
+                v.IsActive))
             .ToListAsync(ct);
 
         return new PagedResult<VehicleDto>(items, total, query.Page, query.PageSize);
@@ -60,7 +61,8 @@ public class VehicleService(GarajDbContext db, ITenantContext tenantContext) : I
             .Where(v => v.Id == id)
             .Select(v => new VehicleDto(
                 v.Id, v.CustomerId, v.Customer.FullName, v.Type, v.Brand, v.Model, v.Year,
-                v.Plate, v.Vin, v.Color, v.Mileage, v.Notes, v.IsActive))
+                v.Plate, v.Vin, v.Color, v.EngineNumber, v.Displacement, v.Mileage, v.Notes,
+                v.IsActive))
             .FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("El vehículo no existe.");
     }
@@ -173,6 +175,8 @@ public class VehicleService(GarajDbContext db, ITenantContext tenantContext) : I
 
         vehicle.Vin = vin;
         vehicle.Color = request.Color?.Trim();
+        vehicle.EngineNumber = request.EngineNumber?.Trim().ToUpperInvariant();
+        vehicle.Displacement = request.Displacement?.Trim().ToUpperInvariant();
         vehicle.Notes = request.Notes?.Trim();
         vehicle.IsActive = request.IsActive;
 

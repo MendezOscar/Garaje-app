@@ -194,6 +194,17 @@ public class Tenant : AuditableEntity
     public bool AssemblyEnabled { get; set; }
 
     /// <summary>
+    /// Si el taller vende vehículos, y no solo los repara: entonces puede imprimir la carta de
+    /// venta de una venta de mostrador.
+    /// </summary>
+    /// <remarks>
+    /// Nace apagado para todos. Un taller de reparación no vende motos, y un botón «Carta de
+    /// venta» en cada venta suya sería una pregunta que nunca se hace. Se enciende taller por
+    /// taller desde el panel de plataforma, como el armado.
+    /// </remarks>
+    public bool VehicleSalesEnabled { get; set; }
+
+    /// <summary>
     /// Lo que al taller le cuesta armar una moto, aparte de lo que le paga al técnico.
     /// </summary>
     /// <remarks>

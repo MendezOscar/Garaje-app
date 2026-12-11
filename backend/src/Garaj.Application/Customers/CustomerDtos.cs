@@ -51,6 +51,8 @@ public record VehicleDto(
     string? Plate,
     string? Vin,
     string? Color,
+    string? EngineNumber,
+    string? Displacement,
     int? Mileage,
     string? Notes,
     bool IsActive);
@@ -64,6 +66,8 @@ public record SaveVehicleRequest(
     string? Plate,
     string? Vin,
     string? Color,
+    string? EngineNumber,
+    string? Displacement,
     int? Mileage,
     string? Notes,
     bool IsActive = true);

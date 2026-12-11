@@ -401,6 +401,7 @@ ya cobrados dejaría los reportes sin forma de cuadrar con la caja.
 | POST | `/api/sales/{id}/void` | Owner | Anula con motivo. 409 fuera de plazo; 400 si tiene abonos y no se dice qué se hizo con el dinero |
 | ↳ | `paymentsNote` | | Obligatorio cuando la venta ya tenía cobrado: devuelto, o aplicado a la factura nueva |
 | GET | `/api/sales/{id}/pdf` | Owner o Cliente | La factura en PDF |
+| GET | `/api/sales/{id}/carta.pdf` | Owner | La carta de venta del vehículo. 404 si el taller no vende vehículos |
 | GET | `/api/reports/revenue?from=&to=&groupBy=&branchId=&technicianId=` | Owner | Ingresos, con reparto por sucursal y por técnico |
 
 `revenue` trae aparte `counterPartsRevenue` y `counterSaleCount`: los repuestos vendidos en

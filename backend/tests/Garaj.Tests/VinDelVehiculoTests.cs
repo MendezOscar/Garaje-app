@@ -72,7 +72,8 @@ public class VinDelVehiculoTests
         new(db, db.TenantContext);
 
     private static SaveVehicleRequest Moto(Guid cliente, string? vin, string? placa = null) =>
-        new(cliente, VehicleType.Motorcycle, "Italika", "FT150", 2024, placa, vin, null, null, null);
+        new(cliente, VehicleType.Motorcycle, "Italika", "FT150", 2024, placa, vin,
+            Color: null, EngineNumber: null, Displacement: null, Mileage: null, Notes: null);
 
     [RequiereBaseLocal]
     public async Task El_vin_se_guarda_en_mayusculas_y_sin_separadores()

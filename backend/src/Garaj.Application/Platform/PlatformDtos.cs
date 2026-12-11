@@ -61,7 +61,11 @@ public record PlatformTenantDto(
     /// El armado de motos. No sale de ningún plan: es un módulo de contrato, y por eso ni se
     /// enciende ni se apaga al mover al taller de plan.
     /// </summary>
-    bool AssemblyEnabled = false);
+    bool AssemblyEnabled = false,
+    /// <summary>
+    /// Si vende vehículos. Como el armado: no sale de ningún plan, se enciende por contrato.
+    /// </summary>
+    bool VehicleSalesEnabled = false);
 
 public record PlatformTenantDetailDto(
     PlatformTenantDto Tenant,
@@ -235,7 +239,8 @@ public record UpdateSubscriptionRequest(
     int AssistantCreditsPerMonth = 0,
     int AssistantCreditsPerDay = 0,
     decimal AssistantMonthlyCapHnl = 0m,
-    bool AssemblyEnabled = false);
+    bool AssemblyEnabled = false,
+    bool VehicleSalesEnabled = false);
 
 /// <summary>
 /// Lo que hacemos nosotros con nuestros clientes: darlos de alta, cobrarles y, si hace falta,

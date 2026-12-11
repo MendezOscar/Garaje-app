@@ -565,6 +565,9 @@ public class PlatformService(
         // al taller de Básico a Pro no se lo enciende, y volverlo a Básico no se lo apaga.
         tenant.AssemblyEnabled = request.AssemblyEnabled;
 
+        // Por lo mismo: vender vehículos es del contrato del taller, no de su plan.
+        tenant.VehicleSalesEnabled = request.VehicleSalesEnabled;
+
         tenant.MonthlyFee = request.MonthlyFee;
         tenant.PaidThrough = request.PaidThrough;
         tenant.GraceDays = NormalizeGraceDays(request.GraceDays);
@@ -986,7 +989,8 @@ public class PlatformService(
             tenant.WorksWith,
             tenant.TaxId,
             tenant.Address,
-            tenant.AssemblyEnabled);
+            tenant.AssemblyEnabled,
+            tenant.VehicleSalesEnabled);
     }
 
     /// <summary>Sin tope los días de gracia se vuelven «gratis para siempre» por un cero de más.</summary>

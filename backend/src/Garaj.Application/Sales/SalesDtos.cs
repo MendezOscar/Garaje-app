@@ -45,7 +45,9 @@ public record SaleListItemDto(
     bool IsOverdue,
     bool IsVoided,
     // Hasta cuándo vale la garantía del trabajo. Null es sin garantía.
-    DateTimeOffset? WarrantyUntil);
+    DateTimeOffset? WarrantyUntil,
+    // De qué vehículo fue. En la lista sirve para saber si esa venta puede llevar carta.
+    Guid? VehicleId = null);
 
 public record SaleDetailDto(
     Guid Id,
@@ -109,6 +111,36 @@ public record SaleLineRequest(
     decimal Quantity,
     decimal? UnitPrice,
     decimal Discount = 0);
+
+/// <summary>
+/// Lo que lleva impresa la carta de venta de un vehículo.
+/// </summary>
+/// <remarks>
+/// No es un documento fiscal y no lo reemplaza: no lleva CAI ni número autorizado. Es la
+/// constancia de que el taller le vendió ese vehículo a esa persona, que es lo que piden para
+/// el traspaso. El número que cita es el de la venta, para poder volver a ella.
+/// </remarks>
+public record SaleLetterDto(
+    string Number,
+    DateTimeOffset SaleDate,
+    decimal Total,
+    string Currency,
+    PaymentMethod PaymentMethod,
+    string? Notes,
+    string CustomerName,
+    string? CustomerDocumentId,
+    string? CustomerTaxId,
+    string? CustomerAddress,
+    string? CustomerPhone,
+    VehicleType VehicleType,
+    string Brand,
+    string Model,
+    int? Year,
+    string? Plate,
+    string? Vin,
+    string? EngineNumber,
+    string? Displacement,
+    string? Color);
 
 /// <summary>Venta directa de mostrador: alguien entra, compra un repuesto y se va.</summary>
 /// <param name="DueDate">Solo en ventas a crédito: la fecha en que se acordó terminar de pagar.</param>
@@ -471,6 +503,12 @@ public interface ISaleService
 
     /// <summary>La factura en PDF, para imprimirla o mandarla por WhatsApp.</summary>
     Task<byte[]> PdfAsync(Guid id, CancellationToken ct = default);
+
+    /// <summary>
+    /// La carta de venta del vehículo de esa venta: el papel que el comprador se lleva para
+    /// el traspaso. Solo en los talleres que venden vehículos.
+    /// </summary>
+    Task<byte[]> LetterPdfAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>
     /// La factura de una orden, resuelta por el token de su enlace de seguimiento. Es el PDF

@@ -72,6 +72,21 @@ public class SalesController(ISaleService service) : ControllerBase
         return File(await service.PdfAsync(id, ct), "application/pdf", $"{sale.Number}.pdf");
     }
 
+    /// <summary>
+    /// La carta de venta del vehículo, para el traspaso. Solo en los talleres que venden
+    /// vehículos: en los demás no existe esta ruta.
+    /// </summary>
+    [HttpGet("{id:guid}/carta.pdf")]
+    [Authorize(Policy = AppPolicies.ManagementOnly)]
+    [EnableRateLimiting(RateLimits.Documento)]
+    public async Task<IActionResult> Letter(Guid id, CancellationToken ct)
+    {
+        var sale = await service.GetAsync(id, ct);
+        return File(
+            await service.LetterPdfAsync(id, ct), "application/pdf",
+            $"Carta de venta {sale.Number}.pdf");
+    }
+
     [HttpPost("{id:guid}/void")]
     [Authorize(Policy = AppPolicies.ManagementOnly)]
     public async Task<ActionResult<SaleDetailDto>> Void(

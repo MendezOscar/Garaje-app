@@ -400,6 +400,9 @@ export interface Vehicle {
   plate: string | null
   vin: string | null
   color: string | null
+  engineNumber: string | null
+  /** El cilindraje como viene en la tarjeta: «150CC». */
+  displacement: string | null
   mileage: number | null
   notes: string | null
   isActive: boolean
@@ -1121,6 +1124,8 @@ export interface SaleListItem {
   isVoided: boolean
   /** Hasta cuándo vale la garantía del trabajo. Null es sin garantía. */
   warrantyUntil: string | null
+  /** De qué vehículo fue. Con él, la venta puede llevar carta. */
+  vehicleId: string | null
 }
 
 export interface SalePayment {
@@ -1651,6 +1656,8 @@ export interface PlatformTenant {
   address: string | null
   /** El armado de motos. No sale de ningún plan: es un módulo de contrato. */
   assemblyEnabled: boolean
+  /** Si vende vehículos: entonces puede imprimir la carta de venta. Igual, por contrato. */
+  vehicleSalesEnabled: boolean
 }
 
 /**

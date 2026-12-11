@@ -55,6 +55,10 @@ public record CurrentUserDto(
     // técnico lo necesita —es él quien registra la moto en la bodega— y la ficha del taller
     // solo la lee el Dueño. Al cliente le llega en false siempre.
     bool AssemblyEnabled = false,
+    // Si el taller vende vehículos. Va aquí porque de esto sale el botón de la carta de venta
+    // en la pantalla de ventas, que también atiende el Encargado. Al cliente le llega en
+    // false siempre.
+    bool VehicleSalesEnabled = false,
     // Los pasos de la orden que usa el taller. Va aquí por lo mismo que `WorksWith`: la ficha
     // del taller solo la lee el Dueño, y el Encargado también mueve órdenes. De esto sale el
     // camino que se pinta en la cabecera de la orden, no lo que se le permite hacer: eso lo

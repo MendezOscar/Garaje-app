@@ -3764,6 +3764,10 @@ namespace Garaj.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by_user_id");
 
+                    b.Property<bool>("VehicleSalesEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("vehicle_sales_enabled");
+
                     b.Property<int>("WorkOrderSteps")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -3818,6 +3822,11 @@ namespace Garaj.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid")
                         .HasColumnName("customer_id");
+
+                    b.Property<string>("Displacement")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("displacement");
 
                     b.Property<string>("EngineNumber")
                         .HasMaxLength(40)

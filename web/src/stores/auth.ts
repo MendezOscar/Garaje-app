@@ -57,6 +57,9 @@ export const useAuthStore = defineStore('auth', () => {
   const hasAssistant = computed(() => user.value?.assistantEnabled === true)
   const hasAssembly = computed(() => user.value?.assemblyEnabled === true)
 
+  /** Si este taller vende vehículos: entonces sus ventas pueden llevar carta. */
+  const hasVehicleSales = computed(() => user.value?.vehicleSalesEnabled === true)
+
   /**
    * Los pasos de la orden que usa el taller. Con el flujo completo si todavía no se sabe: es
    * como trabajan todos hasta que alguien apague uno, y pintar un camino de menos sería peor
@@ -132,6 +135,7 @@ export const useAuthStore = defineStore('auth', () => {
     seesPrices,
     hasAssistant,
     hasAssembly,
+    hasVehicleSales,
     workOrderSteps,
     login,
     logout,

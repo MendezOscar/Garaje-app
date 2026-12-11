@@ -341,6 +341,9 @@ public class AuthService(
             // ese número no sale del servidor cuando pregunta un técnico.
             tenant.AssemblyEnabled
                 && role is AppRoles.Owner or AppRoles.Manager or AppRoles.Technician,
+            // Quien vende es el mostrador, no el técnico: la carta sale de una venta y las
+            // ventas son del Dueño y del Encargado.
+            tenant.VehicleSalesEnabled && role is AppRoles.Owner or AppRoles.Manager,
             // Sin filtrar por rol: no es un permiso, es la forma del camino, y al cliente que
             // sigue su orden por el enlace le toca ver el mismo que ve el taller.
             tenant.WorkOrderSteps);

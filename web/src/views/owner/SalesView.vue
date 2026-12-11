@@ -189,6 +189,15 @@ async function comprobante(venta: SaleListItem) {
   }
 }
 
+/** La carta de venta del vehículo: el papel del traspaso, aparte de la factura. */
+async function carta(venta: SaleListItem) {
+  try {
+    await salesApi.downloadLetter(venta.id, venta.number)
+  } catch (e) {
+    error.value = errorMessage(e, 'No se pudo bajar la carta de venta.')
+  }
+}
+
 /**
  * Anular pide motivo y no borra nada: la venta queda con su número y su motivo a la vista, y
  * los repuestos vuelven a la bodega. Es lo que exige el régimen y lo que hace que la caja
@@ -324,6 +333,13 @@ onMounted(async () => {
                 <span v-if="venta.isVoided" class="muted small">Anulada</span>
                 <RowMenu v-else>
                   <button type="button" @click="comprobante(venta)">Ver la factura (PDF)</button>
+                  <button
+                    v-if="auth.hasVehicleSales && venta.vehicleId"
+                    type="button"
+                    @click="carta(venta)"
+                  >
+                    Carta de venta (PDF)
+                  </button>
                   <button type="button" @click="mandarPorWhatsApp(venta)">
                     Mandar por WhatsApp
                   </button>
