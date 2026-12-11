@@ -93,6 +93,22 @@ atrapar algo que con doce usuarios conocidos no ha pasado.
 
 ---
 
+## 6. Factura electrónica del SAR — Acuerdo 739-2026
+
+**Qué falta.** Todo el régimen electrónico: CAEE, firma electrónica avanzada, transmisión por API
+en 24 horas, documento electrónico de anulación y la representación gráfica con su leyenda y su URL.
+
+**Por qué no ahora.** El SAR todavía no publica los protocolos tecnológicos —el JSON Schema y el
+algoritmo del CAEE— ni el Acuerdo que fija la obligatoriedad. Escribir el integrador contra una
+suposición es trabajo que se tira.
+
+**Qué lo dispara.** La publicación de esos dos Acuerdos en *La Gaceta*.
+
+**Alcance, requisitos, gestiones y lo que conviene dejar preparado desde ya:**
+[factura-electronica.md](factura-electronica.md).
+
+---
+
 ## Lo que no es pendiente, aunque lo parezca
 
 Para no reabrirlo cada vez que alguien pregunte:
