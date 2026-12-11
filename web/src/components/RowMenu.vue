@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from "vue";
 
 /**
  * El menú «···» de una fila: lo que se puede hacer con ella, sin llenarla de botones.
@@ -10,39 +10,51 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
  *
  * Se cierra al elegir, al tocar fuera y con Escape, que es lo que espera cualquiera.
  */
-const abierto = ref(false)
-const caja = ref<HTMLElement | null>(null)
+const abierto = ref(false);
+const caja = ref<HTMLElement | null>(null);
+const boton = ref<HTMLElement | null>(null);
+/* La fila vive dentro de una tabla que se desplaza de lado, y lo que se desborda ahí se
+   recorta: por eso la lista se coloca fija, contra la pantalla, y no contra la fila. */
+const sitio = ref({ top: "0px", right: "0px" });
 
 function alternar() {
-  abierto.value = !abierto.value
+  if (!abierto.value && boton.value) {
+    const sitioDelBoton = boton.value.getBoundingClientRect();
+    sitio.value = {
+      top: `${sitioDelBoton.bottom + 4}px`,
+      right: `${window.innerWidth - sitioDelBoton.right}px`,
+    };
+  }
+  abierto.value = !abierto.value;
 }
 
 function cerrar() {
-  abierto.value = false
+  abierto.value = false;
 }
 
 function fuera(evento: MouseEvent) {
-  if (abierto.value && !caja.value?.contains(evento.target as Node)) cerrar()
+  if (abierto.value && !caja.value?.contains(evento.target as Node)) cerrar();
 }
 
 function escape(evento: KeyboardEvent) {
-  if (evento.key === 'Escape') cerrar()
+  if (evento.key === "Escape") cerrar();
 }
 
 onMounted(() => {
-  document.addEventListener('click', fuera)
-  document.addEventListener('keydown', escape)
-})
+  document.addEventListener("click", fuera);
+  document.addEventListener("keydown", escape);
+});
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', fuera)
-  document.removeEventListener('keydown', escape)
-})
+  document.removeEventListener("click", fuera);
+  document.removeEventListener("keydown", escape);
+});
 </script>
 
 <template>
   <div ref="caja" class="menu" @click.stop>
     <button
+      ref="boton"
       type="button"
       class="abrir"
       :aria-expanded="abierto"
@@ -53,9 +65,17 @@ onBeforeUnmount(() => {
       ···
     </button>
 
-    <div v-if="abierto" class="lista" role="menu" @click="cerrar">
-      <slot />
-    </div>
+    <Teleport to="body">
+      <div
+        v-if="abierto"
+        class="lista"
+        role="menu"
+        :style="sitio"
+        @click.stop="cerrar"
+      >
+        <slot />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -76,16 +96,14 @@ onBeforeUnmount(() => {
 }
 
 .abrir:hover,
-.abrir[aria-expanded='true'] {
+.abrir[aria-expanded="true"] {
   border-color: var(--border);
   color: var(--text);
 }
 
 .lista {
-  position: absolute;
-  top: calc(100% + 0.25rem);
-  right: 0;
-  z-index: 20;
+  position: fixed;
+  z-index: 60;
   min-width: 12rem;
   padding: 0.25rem;
   border: 1px solid var(--border);
