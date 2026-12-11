@@ -222,7 +222,7 @@ public static class InvoicePdf
                     table.Cell().Element(BodyCell).Column(c =>
                     {
                         c.Item().Text(line.Description);
-                        c.Item().Text(line.LineType == LineType.Part ? "Repuesto" : "Mano de obra")
+                        c.Item().Text(Concepto(line.LineType))
                             .FontSize(8).FontColor(Colors.Grey.Darken1);
                     });
                     // La columna va sin impuesto, para que sume el importe gravado del pie
@@ -408,6 +408,13 @@ public static class InvoicePdf
         value == Math.Truncate(value)
             ? value.ToString("N0", Culture)
             : value.ToString("0.##", Culture);
+
+    private static string Concepto(LineType tipo) => tipo switch
+    {
+        LineType.Part => "Repuesto",
+        LineType.Vehicle => "Vehículo",
+        _ => "Mano de obra"
+    };
 
     private static string PaymentLabel(PaymentMethod method) => method switch
     {

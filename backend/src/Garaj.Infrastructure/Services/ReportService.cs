@@ -110,7 +110,7 @@ public class ReportService(
             .Select(g => new BranchRevenueDto(
                 g.Key,
                 branchNames.GetValueOrDefault(g.Key, "—"),
-                g.Where(x => x.LineType == LineType.Part).Sum(x => x.Total),
+                g.Where(x => x.LineType != LineType.Labor).Sum(x => x.Total),
                 g.Where(x => x.LineType == LineType.Labor).Sum(x => x.Total),
                 g.Sum(x => x.Total),
                 g.Select(x => x.Id).Distinct().Count()))
@@ -137,7 +137,7 @@ public class ReportService(
                     ? technicianNames.GetValueOrDefault(id, "—")
                     // Venta de mostrador, u orden que se cerró sin asignar a nadie.
                     : "Sin técnico",
-                g.Where(x => x.LineType == LineType.Part).Sum(x => x.Total),
+                g.Where(x => x.LineType != LineType.Labor).Sum(x => x.Total),
                 g.Where(x => x.LineType == LineType.Labor).Sum(x => x.Total),
                 g.Sum(x => x.Total),
                 g.Sum(x => x.Quantity * x.UnitCost),
@@ -168,14 +168,15 @@ public class ReportService(
             .Take(10)
             .ToList();
 
-        var partsRevenue = rows.Where(r => r.LineType == LineType.Part).Sum(r => r.Total);
+        // Todo lo que no es mano de obra: repuestos y, en el taller que vende, vehículos.
+        var partsRevenue = rows.Where(r => r.LineType != LineType.Labor).Sum(r => r.Total);
         var laborRevenue = rows.Where(r => r.LineType == LineType.Labor).Sum(r => r.Total);
 
         // Sin orden de trabajo es una venta de mostrador: alguien entró, compró un repuesto
         // y se fue. Es la pregunta de «cuánto deja solo vender», que en el total de repuestos
         // no se distingue de los que se le montaron a un vehículo.
         var counter = rows.Where(r => r.WorkOrderId == null).ToList();
-        var counterPartsRevenue = counter.Where(r => r.LineType == LineType.Part).Sum(r => r.Total);
+        var counterPartsRevenue = counter.Where(r => r.LineType != LineType.Labor).Sum(r => r.Total);
         var counterSaleCount = counter.Select(r => r.Id).Distinct().Count();
         var armadoCobro = armado.Sum(a => a.Charge);
         var total = partsRevenue + laborRevenue + armadoCobro;
@@ -750,7 +751,7 @@ public class ReportService(
     {
         var materialized = lines.ToList();
 
-        var parts = materialized.Where(l => l.LineType == LineType.Part).Sum(l => l.Total);
+        var parts = materialized.Where(l => l.LineType != LineType.Labor).Sum(l => l.Total);
         var labor = materialized.Where(l => l.LineType == LineType.Labor).Sum(l => l.Total);
         var cost = materialized.Sum(l => l.Quantity * l.UnitCost) + armado.Gasto;
         var total = parts + labor + armado.Cobro;

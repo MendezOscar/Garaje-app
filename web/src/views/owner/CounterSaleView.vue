@@ -58,13 +58,22 @@ const branchId = ref('')
  * escribir el trabajo— había dos botones «Agregar» idénticos y la pantalla no decía cuál era
  * cuál. Empieza en repuesto porque es lo que más se vende en el mostrador.
  */
-const MODOS = [
+type Modo = 'repuesto' | 'catalogo' | 'libre' | 'vehiculo'
+
+const MODOS: readonly { clave: Modo; etiqueta: string }[] = [
   { clave: 'repuesto', etiqueta: 'Repuesto' },
   { clave: 'catalogo', etiqueta: 'Trabajo del catálogo' },
   { clave: 'libre', etiqueta: 'Trabajo escrito' },
-] as const
+  // El taller que además vende: la moto se registra aquí, con la venta delante, y de estos
+  // datos sale la carta de venta que el comprador se lleva para el traspaso.
+  { clave: 'vehiculo', etiqueta: 'Vehículo' },
+]
 
-const modo = ref<(typeof MODOS)[number]['clave']>('repuesto')
+const modos = computed(() =>
+  auth.hasVehicleSales ? MODOS : MODOS.filter((m) => m.clave !== 'vehiculo'),
+)
+
+const modo = ref<Modo>('repuesto')
 
 const busqueda = ref('')
 const resultados = ref<StockItem[]>([])
@@ -92,6 +101,9 @@ type Linea = {
 
 const lineas = ref<Linea[]>([])
 
+/** La línea del vehículo es una sola y se reconoce por esta clave: quitarla lo quita todo. */
+const CLAVE_VEHICULO = 'vehiculo'
+
 /** El catálogo de mano de obra, para cobrar un trabajo sin escribirlo cada vez. */
 const servicios = ref<LaborService[]>([])
 const servicioId = ref('')
@@ -115,11 +127,27 @@ const buscandoCliente = ref(false)
  * —no es un nombre escrito en la venta— porque es lo que hace que el trabajo le quede en su
  * historial y que después se le pueda facturar con su RTN.
  */
-const nuevoCliente = ref<{ abierto: boolean; fullName: string; phone: string }>({
+const nuevoCliente = ref({
   abierto: false,
   fullName: '',
   phone: '',
+  // Los tres de la carta de venta: sin ellos el papel del traspaso sale con renglones en
+  // blanco. En una venta de mostrador corriente se dejan vacíos y no estorban.
+  documentId: '',
+  taxId: '',
+  address: '',
 })
+
+function limpiarCliente() {
+  nuevoCliente.value = {
+    abierto: false,
+    fullName: '',
+    phone: '',
+    documentId: '',
+    taxId: '',
+    address: '',
+  }
+}
 
 /**
  * De qué vehículo es el trabajo. Opcional: una venta de mostrador no lo tiene. Puesto, el
@@ -297,6 +325,7 @@ function agregarTrabajoLibre() {
 }
 
 function quitar(clave: string) {
+  if (clave === CLAVE_VEHICULO) vehiculoEnVenta.value = null
   lineas.value = lineas.value.filter((l) => l.clave !== clave)
 }
 
@@ -318,28 +347,27 @@ async function buscarCliente() {
 
 /** Lo registra y lo deja elegido, sin salir de la venta. */
 /**
- * El alta del vehículo que se está vendiendo. Solo en los talleres que venden: el que repara
- * recibe vehículos que ya existen, y registrarlos es de la recepción.
+ * El vehículo que se está vendiendo, escrito en el paso 1 como una línea más de la venta.
  *
- * Son los datos que lleva la carta de venta —VIN, motor, cilindraje—, que es el papel con el
- * que el comprador hace el traspaso: sin ellos la carta sale con renglones en blanco.
+ * Son los datos que lleva la carta de venta —VIN, motor, cilindraje—, el papel con el que el
+ * comprador hace el traspaso. No se da de alta al escribirlo: el vehículo es de alguien, y a
+ * quién se le vende se dice en el paso 2. Se crea al registrar la venta, a nombre del
+ * comprador, y la venta queda apuntando a él.
  */
-const nuevoVehiculo = ref({
-  abierto: false,
-  type: VehicleType.Motorcycle as VehicleType,
-  brand: '',
-  model: '',
-  year: '' as number | '',
-  displacement: '',
-  color: '',
-  vin: '',
-  engineNumber: '',
-  plate: '',
-})
+type VehiculoEnVenta = {
+  type: VehicleType
+  brand: string
+  model: string
+  year: number | ''
+  displacement: string
+  color: string
+  vin: string
+  engineNumber: string
+  plate: string
+}
 
-function limpiarVehiculo() {
-  nuevoVehiculo.value = {
-    abierto: false,
+function vehiculoVacio(): VehiculoEnVenta & { precio: number } {
+  return {
     type: VehicleType.Motorcycle,
     brand: '',
     model: '',
@@ -349,38 +377,46 @@ function limpiarVehiculo() {
     vin: '',
     engineNumber: '',
     plate: '',
+    precio: 0,
   }
 }
 
-async function registrarVehiculo() {
-  const f = nuevoVehiculo.value
-  const dueno = cliente.value
-  if (!dueno || !f.brand.trim() || !f.model.trim()) return
+/** Lo que se está escribiendo en el paso 1. */
+const vehiculoNuevo = ref(vehiculoVacio())
 
-  guardando.value = true
-  error.value = ''
-  try {
-    const creado = await vehiclesApi.create({
-      customerId: dueno.id,
-      type: f.type,
-      brand: f.brand.trim(),
-      model: f.model.trim(),
-      year: f.year === '' ? undefined : Number(f.year),
-      plate: f.plate.trim() || undefined,
-      vin: f.vin.trim() || undefined,
-      color: f.color.trim() || undefined,
-      engineNumber: f.engineNumber.trim() || undefined,
-      displacement: f.displacement.trim() || undefined,
-    })
+/** El que ya quedó en la venta. Uno solo: no se venden dos motos en el mismo documento. */
+const vehiculoEnVenta = ref<VehiculoEnVenta | null>(null)
 
-    vehiculos.value = [creado, ...vehiculos.value]
-    vehiculoId.value = creado.id
-    limpiarVehiculo()
-  } catch (e) {
-    error.value = errorMessage(e, 'No se pudo registrar el vehículo.')
-  } finally {
-    guardando.value = false
-  }
+/** Cómo sale escrito en la factura: «Motocicleta Italika Bit 150CC · VIN LLCL…». */
+function conceptoDelVehiculo(v: VehiculoEnVenta) {
+  const que = v.type === VehicleType.Motorcycle ? 'Motocicleta' : 'Vehículo'
+  const partes = [que, v.brand.trim(), v.model.trim(), v.displacement.trim()].filter(Boolean)
+  const nombre = partes.join(' ')
+
+  return v.vin.trim() ? `${nombre} · VIN ${v.vin.trim().toUpperCase()}` : nombre
+}
+
+function agregarVehiculo() {
+  const f = vehiculoNuevo.value
+  const precio = Number(f.precio) || 0
+  if (!f.brand.trim() || !f.model.trim() || precio <= 0) return
+
+  const { precio: _, ...datos } = f
+  vehiculoEnVenta.value = datos
+
+  lineas.value.push({
+    clave: CLAVE_VEHICULO,
+    tipo: LineType.Vehicle,
+    sku: '',
+    nombre: conceptoDelVehiculo(datos),
+    unidad: 'unidad',
+    disponible: null,
+    cantidad: 1,
+    precio,
+    descuento: 0,
+  })
+
+  vehiculoNuevo.value = vehiculoVacio()
 }
 
 async function registrarCliente() {
@@ -393,10 +429,13 @@ async function registrarCliente() {
     const creado = await customersApi.create({
       fullName: f.fullName.trim(),
       phone: f.phone.trim(),
+      documentId: f.documentId.trim() || undefined,
+      taxId: f.taxId.trim() || undefined,
+      address: f.address.trim() || undefined,
     })
 
     await elegirCliente(creado)
-    nuevoCliente.value = { abierto: false, fullName: '', phone: '' }
+    limpiarCliente()
   } catch (e) {
     error.value = errorMessage(e, 'No se pudo registrar el cliente.')
   } finally {
@@ -422,15 +461,46 @@ async function elegirCliente(elegido: Customer | null) {
 
 async function guardar() {
   if (!puedeGuardar.value) return
+
+  // El vehículo se da de alta a nombre de alguien, y la carta de venta la firma un
+  // comprador: sin cliente no hay a quién vendérselo.
+  if (vehiculoEnVenta.value && !cliente.value) {
+    error.value = 'Diga quién compra el vehículo: la carta de venta va a su nombre.'
+    return
+  }
+
   guardando.value = true
   error.value = ''
   try {
+    // Primero el vehículo, para que la venta pueda apuntar a él. Si esto falla, la venta no
+    // se registra: una moto vendida sin su ficha no deja carta ni historial.
+    let vendido = vehiculoId.value || undefined
+
+    if (vehiculoEnVenta.value && cliente.value) {
+      const v = vehiculoEnVenta.value
+
+      const creado = await vehiclesApi.create({
+        customerId: cliente.value.id,
+        type: v.type,
+        brand: v.brand.trim(),
+        model: v.model.trim(),
+        year: v.year === '' ? undefined : Number(v.year),
+        plate: v.plate.trim() || undefined,
+        vin: v.vin.trim() || undefined,
+        color: v.color.trim() || undefined,
+        engineNumber: v.engineNumber.trim() || undefined,
+        displacement: v.displacement.trim() || undefined,
+      })
+
+      vendido = creado.id
+    }
+
     hecha.value = await salesApi.create({
       branchId: branchId.value,
       customerId: cliente.value?.id,
       paymentMethod: paymentMethod.value,
       notes: notas.value.trim() || undefined,
-      vehicleId: vehiculoId.value || undefined,
+      vehicleId: vendido,
       warrantyDays: garantiaDias.value,
       lines: lineas.value.map((l) => ({
         lineType: l.tipo,
@@ -484,7 +554,8 @@ function otra() {
   cliente.value = null
   vehiculos.value = []
   vehiculoId.value = ''
-  limpiarVehiculo()
+  vehiculoNuevo.value = vehiculoVacio()
+  vehiculoEnVenta.value = null
   notas.value = ''
   conCai.value = false
   rtnFactura.value = ''
@@ -580,7 +651,7 @@ onMounted(async () => {
                agregaba qué. -->
           <div class="modos" role="tablist" aria-label="Qué se agrega">
             <button
-              v-for="m in MODOS"
+              v-for="m in modos"
               :key="m.clave"
               type="button"
               role="tab"
@@ -655,7 +726,7 @@ onMounted(async () => {
             <p v-else class="muted small">El precio sale del catálogo.</p>
           </template>
 
-          <template v-else>
+          <template v-else-if="modo === 'libre'">
             <div class="buscador">
               <input
                 v-model="trabajoLibre.descripcion"
@@ -683,6 +754,88 @@ onMounted(async () => {
             </div>
             <p class="muted small">
               Para lo que no está en el catálogo. El precio lo pone usted.
+            </p>
+          </template>
+
+          <!-- El vehículo que se vende. Estos son los datos que lleva la carta de venta, así
+               que se escriben con la tarjeta de la moto delante, en el momento de la venta. -->
+          <template v-else>
+            <div class="campos">
+              <label class="campo">
+                Tipo
+                <select v-model.number="vehiculoNuevo.type">
+                  <option :value="VehicleType.Motorcycle">Motocicleta</option>
+                  <option :value="VehicleType.Car">Vehículo</option>
+                </select>
+              </label>
+              <label class="campo">
+                Marca
+                <input v-model="vehiculoNuevo.brand" placeholder="Italika" maxlength="80" />
+              </label>
+              <label class="campo">
+                Modelo
+                <input v-model="vehiculoNuevo.model" placeholder="Bit" maxlength="80" />
+              </label>
+              <label class="campo">
+                Cilindraje
+                <input v-model="vehiculoNuevo.displacement" placeholder="150CC" maxlength="20" />
+              </label>
+              <label class="campo">
+                Color
+                <input v-model="vehiculoNuevo.color" placeholder="Blanca" maxlength="40" />
+              </label>
+              <label class="campo">
+                Año
+                <input v-model.number="vehiculoNuevo.year" type="number" min="1900" max="2100" />
+              </label>
+              <label class="campo ancho">
+                VIN
+                <input
+                  v-model="vehiculoNuevo.vin"
+                  placeholder="LLCLTJVC5TCK09968"
+                  maxlength="25"
+                />
+              </label>
+              <label class="campo ancho">
+                Motor
+                <input
+                  v-model="vehiculoNuevo.engineNumber"
+                  placeholder="LC157QMJT4040019"
+                  maxlength="40"
+                />
+              </label>
+              <label class="campo">
+                Placa
+                <input v-model="vehiculoNuevo.plate" placeholder="todavía sin placa" maxlength="15" />
+              </label>
+              <label class="campo">
+                Precio
+                <input v-model.number="vehiculoNuevo.precio" type="number" min="0" step="0.01" />
+              </label>
+            </div>
+
+            <div class="acciones">
+              <button
+                type="button"
+                class="btn-ghost"
+                :disabled="
+                  !!vehiculoEnVenta ||
+                  !vehiculoNuevo.brand.trim() ||
+                  !vehiculoNuevo.model.trim() ||
+                  !vehiculoNuevo.precio
+                "
+                @click="agregarVehiculo"
+              >
+                Agregar
+              </button>
+            </div>
+
+            <p v-if="vehiculoEnVenta" class="muted small">
+              Ya hay un vehículo en esta venta. Quítelo de la lista para cambiarlo.
+            </p>
+            <p v-else class="muted small">
+              Se registra a nombre de quien compra —paso 2— al guardar la venta, y de aquí sale
+              la carta de venta.
             </p>
           </template>
 
@@ -795,6 +948,23 @@ onMounted(async () => {
                 <input v-model="nuevoCliente.fullName" placeholder="Nombre y apellido" />
                 <input v-model="nuevoCliente.phone" placeholder="Teléfono" inputmode="tel" />
               </div>
+
+              <!-- Lo que pide la carta de venta. En una venta de mostrador se deja vacío. -->
+              <div class="campos">
+                <label class="campo">
+                  DNI
+                  <input v-model="nuevoCliente.documentId" placeholder="0501-2000-06472" />
+                </label>
+                <label class="campo">
+                  RTN
+                  <input v-model="nuevoCliente.taxId" placeholder="05012000064724" />
+                </label>
+                <label class="campo">
+                  Dirección
+                  <input v-model="nuevoCliente.address" placeholder="San Pedro Sula" />
+                </label>
+              </div>
+
               <div class="acciones">
                 <button
                   type="button"
@@ -805,13 +975,7 @@ onMounted(async () => {
                 >
                   Registrar y usarlo
                 </button>
-                <button
-                  type="button"
-                  class="link"
-                  @click="nuevoCliente = { abierto: false, fullName: '', phone: '' }"
-                >
-                  Cancelar
-                </button>
+                <button type="button" class="link" @click="limpiarCliente">Cancelar</button>
               </div>
             </div>
           </template>
@@ -828,75 +992,6 @@ onMounted(async () => {
             </select>
           </label>
 
-          <!-- El taller que vende registra aquí la unidad que está vendiendo: es el momento
-               en que tiene la tarjeta delante, y de estos datos sale la carta de venta. -->
-          <template v-if="auth.hasVehicleSales && cliente">
-            <button
-              v-if="!nuevoVehiculo.abierto"
-              type="button"
-              class="link"
-              @click="nuevoVehiculo.abierto = true"
-            >
-              Registrar el vehículo que se vende
-            </button>
-
-            <div v-else class="nuevo-vehiculo">
-              <div class="campos">
-                <label class="campo">
-                  Tipo
-                  <select v-model.number="nuevoVehiculo.type">
-                    <option :value="VehicleType.Motorcycle">Motocicleta</option>
-                    <option :value="VehicleType.Car">Vehículo</option>
-                  </select>
-                </label>
-                <label class="campo">
-                  Marca
-                  <input v-model="nuevoVehiculo.brand" placeholder="Italika" />
-                </label>
-                <label class="campo">
-                  Modelo
-                  <input v-model="nuevoVehiculo.model" placeholder="Bit" />
-                </label>
-                <label class="campo">
-                  Cilindraje
-                  <input v-model="nuevoVehiculo.displacement" placeholder="150CC" />
-                </label>
-                <label class="campo">
-                  Color
-                  <input v-model="nuevoVehiculo.color" placeholder="Blanca" />
-                </label>
-                <label class="campo">
-                  Año
-                  <input v-model.number="nuevoVehiculo.year" type="number" min="1900" max="2100" />
-                </label>
-                <label class="campo ancho">
-                  VIN
-                  <input v-model="nuevoVehiculo.vin" placeholder="LLCLTJVC5TCK09968" />
-                </label>
-                <label class="campo ancho">
-                  Motor
-                  <input v-model="nuevoVehiculo.engineNumber" placeholder="LC157QMJT4040019" />
-                </label>
-                <label class="campo">
-                  Placa
-                  <input v-model="nuevoVehiculo.plate" placeholder="todavía sin placa" />
-                </label>
-              </div>
-
-              <div class="acciones">
-                <button
-                  type="button"
-                  :disabled="
-                    guardando || !nuevoVehiculo.brand.trim() || !nuevoVehiculo.model.trim()
-                  "
-                  @click="registrarVehiculo"
-                >
-                  Registrarlo y usarlo
-                </button>
-                <button type="button" class="link" @click="limpiarVehiculo">Cancelar</button>
-              </div>
-            </div>
-          </template>
         </section>
 
         <section class="paso">
@@ -1145,20 +1240,6 @@ aside {
   padding: var(--space-3);
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
-}
-
-/* El mismo marco punteado del alta del cliente: es el mismo gesto, un paso más abajo. */
-.nuevo-vehiculo {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-  padding: var(--space-3);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.nuevo-vehiculo .campo {
-  margin-bottom: 0;
 }
 
 /* El VIN y el número de motor son largos: dos columnas para que quepan completos. */

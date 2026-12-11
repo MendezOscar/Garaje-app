@@ -232,7 +232,15 @@ public enum LaborMode
 public enum LineType
 {
     Part = 1,
-    Labor = 2
+    Labor = 2,
+
+    /// <summary>
+    /// El vehículo mismo, en el taller que además vende. No sale de la bodega —no es un
+    /// repuesto con existencia— ni es trabajo de nadie, y en la factura tiene que decir lo
+    /// que es. En los reportes cuenta como mercadería, junto a los repuestos: lo que no
+    /// puede pasar es que quede fuera de los dos y el total deje de cuadrar.
+    /// </summary>
+    Vehicle = 3
 }
 
 public enum PaymentMethod

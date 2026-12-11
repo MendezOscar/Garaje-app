@@ -154,12 +154,15 @@ export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
 export const LineType = {
   Part: 1,
   Labor: 2,
+  /** El vehículo mismo, en el taller que además vende. */
+  Vehicle: 3,
 } as const
 export type LineType = (typeof LineType)[keyof typeof LineType]
 
 export const LINE_TYPE_LABEL: Record<LineType, string> = {
   [LineType.Part]: 'Repuesto',
   [LineType.Labor]: 'Mano de obra',
+  [LineType.Vehicle]: 'Vehículo',
 }
 
 export const StockMovementType = {
