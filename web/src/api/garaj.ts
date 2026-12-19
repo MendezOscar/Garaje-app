@@ -1919,6 +1919,17 @@ export const platformApi = {
     return data
   },
   /** Acuerdo de pago: el taller sigue trabajando hasta la fecha acordada aunque deba. */
+  /** Meses regalados al taller que no puede pagar: sin dinero y sin documento. */
+  async grantCourtesy(
+    id: string,
+    body: { months: number; reason: string },
+  ): Promise<PlatformTenantDetail> {
+    const { data } = await api.post<PlatformTenantDetail>(
+      `/api/platform/tenants/${id}/courtesy`,
+      body,
+    )
+    return data
+  },
   async setAgreement(id: string, body: { unblockedThrough: string; note?: string | null }) {
     const { data } = await api.put<PlatformTenant>(
       `/api/platform/tenants/${id}/agreement`,

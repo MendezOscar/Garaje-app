@@ -3513,6 +3513,10 @@ namespace Garaj.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
+                    b.Property<bool>("IsCourtesy")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_courtesy");
+
                     b.Property<bool>("IsVoided")
                         .HasColumnType("boolean")
                         .HasColumnName("is_voided");

@@ -1714,6 +1714,8 @@ export interface SubscriptionPayment {
   /** Registrado por error: no cuenta, pero queda escrito con su motivo. */
   isVoided: boolean
   voidReason: string | null
+  /** Meses regalados: no entró dinero y no hay documento que emitir. */
+  isCourtesy: boolean
 }
 
 /** Nuestros datos de emisor: lo que sale en el documento que recibe el taller. */

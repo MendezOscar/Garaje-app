@@ -471,6 +471,55 @@ public class PlatformService(
         return await BuildDetailAsync(tenant, ct);
     }
 
+    public async Task<PlatformTenantDetailDto> GrantCourtesyAsync(
+        Guid tenantId, GrantCourtesyRequest request, CancellationToken ct = default)
+    {
+        AccessScope.From(tenantContext).EnsurePlatform();
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            throw new AppException("Diga por qué se le regalan los meses.");
+
+        var tenant = await FindAsync(tenantId, ct);
+        var today = clock.Today();
+        var months = Math.Clamp(request.Months, 1, 12);
+
+        // Se corre desde donde estaba, igual que un pago: lo regalado le abona a lo que debe y
+        // no le da meses por delante que no le tocan. El que debe tres meses y recibe uno sigue
+        // vencido —y eso es correcto—; para que trabaje mientras tanto está el acuerdo de pago.
+        var desde = tenant.PaidThrough ?? today;
+        var coversThrough = desde.AddMonths(months);
+
+        // Se guarda como un movimiento más del historial, en cero y marcado. Sin esto, «¿hasta
+        // cuándo está cubierto y por qué?» no se podría contestar dentro de dos meses.
+        db.SubscriptionPayments.Add(new SubscriptionPayment
+        {
+            TenantId = tenant.Id,
+            PaidOn = today,
+            Amount = 0,
+            Currency = tenant.Currency,
+            Method = "Cortesía",
+            CoversThrough = coversThrough,
+            PreviousPaidThrough = tenant.PaidThrough,
+            IsCourtesy = true,
+            Note = request.Reason.Trim(),
+            RegisteredByUserId = tenantContext.UserId
+        });
+
+        tenant.PaidThrough = coversThrough;
+
+        // El acuerdo se quita solo si la cortesía alcanzó para ponerlo al día. Si sigue
+        // vencido, quitárselo sería cortarle el sistema con el mismo gesto con que se le ayuda.
+        if (coversThrough >= today)
+        {
+            tenant.UnblockedThrough = null;
+            tenant.UnblockNote = null;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        return await BuildDetailAsync(tenant, ct);
+    }
+
     public async Task<PlatformTenantDto> SetAgreementAsync(
         Guid tenantId, PaymentAgreementRequest request, CancellationToken ct = default)
     {
@@ -720,6 +769,12 @@ public class PlatformService(
             throw new ConflictException(
                 "Ese pago está anulado: no se le puede emitir documento.");
 
+        // Sin dinero no hay nada que facturar: un documento por cero le declararía al SAR una
+        // venta que no existió.
+        if (payment.IsCourtesy)
+            throw new ConflictException(
+                "Los meses de cortesía no llevan documento: no entró dinero.");
+
         var yaTiene = await db.SubscriptionInvoices
             .AsNoTracking()
             .FirstOrDefaultAsync(f => f.SubscriptionPaymentId == paymentId, ct);
@@ -873,7 +928,7 @@ public class PlatformService(
                 x.Factura == null ? null : x.Factura.Number,
                 x.Factura != null && x.Factura.FiscalCai != null,
                 x.Factura != null && x.Factura.IsVoided,
-                x.Pago.IsVoided, x.Pago.VoidReason))
+                x.Pago.IsVoided, x.Pago.VoidReason, x.Pago.IsCourtesy))
             .ToListAsync(ct);
 
         return new PlatformTenantDetailDto(
@@ -881,7 +936,9 @@ public class PlatformService(
                 tenant,
                 await BranchCountAsync(tenant.Id, ct),
                 await TechnicianCountAsync(tenant.Id, ct),
-                payments.FirstOrDefault()?.PaidOn,
+                // «Último pago» tiene que ser un pago: la cortesía corrió la fecha, pero nadie
+                // pagó, y lo anulado tampoco cuenta.
+                payments.FirstOrDefault(p => !p.IsVoided && !p.IsCourtesy)?.PaidOn,
                 clock.Today()),
             payments);
     }
@@ -889,7 +946,7 @@ public class PlatformService(
     private async Task<PlatformTenantDto> MapAsync(Tenant tenant, CancellationToken ct)
     {
         var lastPayment = await db.SubscriptionPayments
-            .Where(p => p.TenantId == tenant.Id && !p.IsVoided)
+            .Where(p => p.TenantId == tenant.Id && !p.IsVoided && !p.IsCourtesy)
             .OrderByDescending(p => p.PaidOn)
             .Select(p => (DateOnly?)p.PaidOn)
             .FirstOrDefaultAsync(ct);

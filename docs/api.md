@@ -957,6 +957,7 @@ siempre, pagara o no: `Tenant.IsActive` existía pero no lo consultaba nadie.
 | POST | `/api/platform/tenants/{id}/payments` | Plataforma | Registra el pago y corre el vencimiento |
 | POST | `/api/platform/tenants/{id}/payments/{paymentId}/invoice` | Plataforma | Le emite el documento a un pago que se registró sin él |
 | POST | `/api/platform/tenants/{id}/payments/{paymentId}/void` | Plataforma | Anula un pago registrado por error |
+| POST | `/api/platform/tenants/{id}/courtesy` | Plataforma | Le regala meses: corre el vencimiento sin dinero y sin documento |
 | PUT/DELETE | `/api/platform/tenants/{id}/agreement` | Plataforma | Acuerdo de pago, y quitarlo |
 | PUT | `/api/platform/tenants/{id}/subscription` | Plataforma | Plan, cuota, vencimiento, gracia y los topes |
 | POST | `/api/platform/repaso-de-avisos` | Plataforma | Corre el repaso de avisos del calendario |
@@ -1092,6 +1093,14 @@ anular, y no hay pago sin documento esperando a que alguien se acuerde.
   `PreviousPaidThrough`, porque restar meses no sirve: la fecha se corre desde donde estaba y
   no desde hoy—. Con pagos posteriores encima la fecha no se toca, para no quitarle al taller
   meses que sí pagó.
+- **Los meses de cortesía son otra cosa que un pago en cero.** `POST
+  /api/platform/tenants/{id}/courtesy` corre el vencimiento sin dinero, queda marcado
+  (`isCourtesy`) y **nunca lleva documento**: emitirle un comprobante por cero al taller sería
+  declararle al SAR una venta que no existió, y por eso emitirle uno después también falla. Se
+  corre desde donde estaba el vencimiento, igual que un pago, así que el que arrastra tres
+  meses y recibe uno sigue vencido: para que trabaje mientras tanto está el acuerdo de pago,
+  que es la otra herramienta y no se confunde con esta. Como no hay documento, **no aparece en
+  Ingresos**, que es lo correcto: regalar un mes no es facturar cero.
 
 ### El cronómetro de la orden
 

@@ -205,6 +205,33 @@ const sinCai = computed(() => {
 })
 const acuerdo = ref({ unblockedThrough: '', note: '' })
 
+const cortesia = ref({ months: 1, reason: '' })
+
+/**
+ * Hasta cuándo quedaría cubierto con los meses regalados. Se corre desde donde está, igual
+ * que un pago: lo regalado le abona a lo que debe y no le da meses que no le tocan.
+ */
+const cortesiaHasta = computed(() => {
+  const desde = tenant.value?.paidThrough
+    ? new Date(`${tenant.value.paidThrough}T00:00:00`)
+    : new Date()
+
+  const fecha = new Date(desde)
+  fecha.setMonth(fecha.getMonth() + (Number(cortesia.value.months) || 1))
+
+  return fecha.toISOString().slice(0, 10)
+})
+
+/** Lo que se deja de cobrar, para que el número esté a la vista antes de regalarlo. */
+const cortesiaVale = computed(
+  () => (tenant.value?.monthlyFee ?? 0) * (Number(cortesia.value.months) || 1),
+)
+
+/** Cuántos meses se le llevan regalados. Lo anulado no cuenta. */
+const mesesRegalados = computed(
+  () => data.value?.payments.filter((p) => p.isCourtesy && !p.isVoided).length ?? 0,
+)
+
 /** La ficha del taller como cliente nuestro: es lo que sale impreso en su factura. */
 const ficha = ref({ name: '', legalName: '', taxId: '', phone: '', email: '', address: '' })
 const plan = ref({
@@ -446,6 +473,30 @@ function anularDocumento(invoiceId: string) {
   return accion(
     () => platformApi.voidInvoice(invoiceId, motivo.trim()),
     'No se pudo anular el documento.',
+  )
+}
+
+/**
+ * Regalarle meses al taller que no puede pagar, para no perderlo como cliente. No entra
+ * dinero: no deja documento y no cuenta como ingreso. Se pregunta antes porque corre el
+ * vencimiento igual que un pago.
+ */
+function regalarMeses() {
+  const motivo = cortesia.value.reason.trim()
+  if (!motivo) return
+
+  const meses = Number(cortesia.value.months) || 1
+  const ok = confirm(
+    `¿Regalarle ${meses} ${meses === 1 ? 'mes' : 'meses'} a ${tenant.value?.name}?\n\n`
+      + `Queda cubierto hasta el ${formatDay(cortesiaHasta.value)} sin pagar, y no se emite `
+      + 'ningún documento.',
+  )
+  if (!ok) return
+
+  return accion(
+    () => platformApi.grantCourtesy(id, { months: meses, reason: motivo }),
+    'No se pudieron regalar los meses.',
+    () => (cortesia.value = { months: 1, reason: '' }),
   )
 }
 
@@ -900,7 +951,10 @@ onMounted(async () => {
               {{ formatDay(p.paidOn) }}
               <div v-if="p.isVoided" class="muted small">Anulado: {{ p.voidReason }}</div>
             </td>
-            <td class="num">{{ formatMoney(p.amount) }}</td>
+            <td class="num">
+              <span v-if="p.isCourtesy" class="cortesia">Cortesía</span>
+              <template v-else>{{ formatMoney(p.amount) }}</template>
+            </td>
             <td>{{ p.method ?? '—' }}</td>
             <td class="mono">{{ p.reference ?? '—' }}</td>
             <td>{{ formatDay(p.coversThrough) }}</td>
@@ -926,9 +980,10 @@ onMounted(async () => {
                 </button>
               </template>
               <!-- El pago que se registró sin documento: el taller no lo pidió entonces y
-                   después sí. Se puede emitir desde acá, con su número. -->
+                   después sí. Se puede emitir desde acá, con su número. La cortesía no: sin
+                   dinero no hay nada que facturar. -->
               <button
-                v-else-if="!p.isVoided"
+                v-else-if="!p.isVoided && !p.isCourtesy"
                 type="button"
                 class="link"
                 :disabled="busy"
@@ -999,6 +1054,59 @@ onMounted(async () => {
               El taller sigue trabajando aunque deba. Se cancela solo al registrar el pago.
             </p>
           </form>
+      </details>
+
+      <!-- La otra ayuda, y no hay que confundirlas: el acuerdo lo deja trabajar debiendo, esto
+           le perdona meses. Cerrado por defecto: regalar meses no es lo que se viene a hacer
+           a esta pantalla. -->
+      <details class="ajuste">
+        <summary>
+          Regalar meses
+          <span v-if="mesesRegalados" class="muted small">
+            · {{ mesesRegalados }} {{ mesesRegalados === 1 ? 'vez' : 'veces' }} hasta hoy
+          </span>
+        </summary>
+        <form class="card" @submit.prevent="regalarMeses">
+          <h2>Regalar meses</h2>
+
+          <p class="muted small">
+            Para el taller que este mes no puede pagar y que preferimos conservar. No entra
+            dinero: no se emite documento y no cuenta como ingreso.
+          </p>
+
+          <label>
+            Cuántos meses
+            <input v-model.number="cortesia.months" type="number" min="1" max="12" required />
+          </label>
+          <label>
+            Motivo
+            <input
+              v-model="cortesia.reason"
+              placeholder="Mes flojo, prefiero no perderlo"
+              maxlength="300"
+              required
+            />
+          </label>
+
+          <p class="vigente">
+            Quedaría cubierto hasta el <strong>{{ formatDay(cortesiaHasta) }}</strong>.
+            <span v-if="cortesiaVale" class="muted">
+              Se dejan de cobrar {{ formatMoney(cortesiaVale) }}.
+            </span>
+          </p>
+
+          <div class="actions">
+            <button type="submit" :disabled="busy || !cortesia.reason.trim()">
+              Regalar los meses
+            </button>
+          </div>
+
+          <p class="muted small">
+            Se corre desde donde está el vencimiento, igual que un pago: si arrastra más meses
+            de los que se le regalan, sigue vencido. Para que trabaje mientras tanto, el acuerdo
+            de pago. Queda en el historial y se deshace anulándolo.
+          </p>
+        </form>
       </details>
     </div>
 
@@ -1591,6 +1699,12 @@ label.checkbox em {
 .mono {
   font-family: var(--font-mono);
   margin: 0.25rem 0;
+}
+
+.cortesia {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-style: italic;
 }
 
 .historial {

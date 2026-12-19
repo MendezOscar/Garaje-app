@@ -611,6 +611,23 @@ public class RegisterSubscriptionPaymentValidator
 }
 
 /// <summary>
+/// Los meses que se le regalan al taller que no puede pagar.
+/// </summary>
+public class GrantCourtesyValidator
+    : AbstractValidator<Garaj.Application.Platform.GrantCourtesyRequest>
+{
+    public GrantCourtesyValidator()
+    {
+        RuleFor(x => x.Months)
+            .InclusiveBetween(1, 12).WithMessage("La cortesía va de 1 a 12 meses.");
+
+        RuleFor(x => x.Reason)
+            .NotEmpty().WithMessage("Diga por qué se le regalan los meses.")
+            .MaximumLength(300);
+    }
+}
+
+/// <summary>
 /// El trabajo frecuente, que es la pantalla donde se teclea más de una fila a la vez: sin
 /// esto, un título largo en el paso catorce revienta en Npgsql y el taller recibe un 500 mudo
 /// después de haber escrito todo el paquete.

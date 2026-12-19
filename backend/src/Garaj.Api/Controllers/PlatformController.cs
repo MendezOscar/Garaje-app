@@ -126,6 +126,15 @@ public class PlatformController(IPlatformService service, IRepasoDeAvisos repaso
         Guid id, UpdateTenantRequest request, CancellationToken ct)
         => Ok(await service.UpdateTenantAsync(id, request, ct));
 
+    /// <summary>
+    /// Le regala meses al taller que no puede pagar: corre el vencimiento sin dinero y sin
+    /// documento, y queda en el historial como cortesía.
+    /// </summary>
+    [HttpPost("{id:guid}/courtesy")]
+    public async Task<ActionResult<PlatformTenantDetailDto>> GrantCourtesy(
+        Guid id, GrantCourtesyRequest request, CancellationToken ct)
+        => Ok(await service.GrantCourtesyAsync(id, request, ct));
+
     /// <summary>Acuerdo de pago: el taller sigue trabajando hasta la fecha acordada.</summary>
     [HttpPut("{id:guid}/agreement")]
     public async Task<ActionResult<PlatformTenantDto>> SetAgreement(

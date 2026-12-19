@@ -87,7 +87,9 @@ public record SubscriptionPaymentDto(
     bool InvoiceIsFiscal = false,
     bool InvoiceIsVoided = false,
     bool IsVoided = false,
-    string? VoidReason = null);
+    string? VoidReason = null,
+    /// <summary>Meses regalados, sin dinero de por medio: la fila se enseña como cortesía.</summary>
+    bool IsCourtesy = false);
 
 /// <summary>Deshacer un pago registrado por error. Se anula, no se borra.</summary>
 public record VoidPaymentRequest(string Reason);
@@ -196,6 +198,19 @@ public record ResetUserPasswordRequest(string? Password = null);
 
 /// <summary>Lo que se le dicta al taller. Vuelve una sola vez y no se guarda en ningún lado.</summary>
 public record ResetUserPasswordResultDto(string Email, string Password);
+
+/// <summary>
+/// Regalarle meses al taller que no puede pagar, para conservarlo como cliente.
+/// </summary>
+/// <remarks>
+/// No es un pago de cero: no deja documento, no cuenta como ingreso y queda marcado en el
+/// historial. Corre el vencimiento desde donde estaba, igual que un pago —el que debe tres
+/// meses y recibe uno sigue debiendo dos—: para que trabaje mientras tanto está el acuerdo
+/// de pago, que es otra cosa.
+/// </remarks>
+/// <param name="Months">Cuántos meses se regalan. Entre 1 y 12.</param>
+/// <param name="Reason">Por qué. Obligatorio: en dos meses nadie se acuerda.</param>
+public record GrantCourtesyRequest(int Months, string Reason);
 
 /// <summary>El acuerdo de pago: hasta cuándo se le suelta el freno y por qué.</summary>
 public record PaymentAgreementRequest(DateOnly UnblockedThrough, string? Note);
@@ -336,6 +351,13 @@ public interface IPlatformService
 
     Task<PlatformTenantDetailDto> RegisterPaymentAsync(
         Guid tenantId, RegisterPaymentRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Le regala meses al taller: corre el vencimiento sin dinero y sin documento. Queda en el
+    /// historial como cortesía, y se deshace anulándolo como cualquier otro movimiento.
+    /// </summary>
+    Task<PlatformTenantDetailDto> GrantCourtesyAsync(
+        Guid tenantId, GrantCourtesyRequest request, CancellationToken ct = default);
 
     Task<PlatformTenantDto> SetAgreementAsync(
         Guid tenantId, PaymentAgreementRequest request, CancellationToken ct = default);

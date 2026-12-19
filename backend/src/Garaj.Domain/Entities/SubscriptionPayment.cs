@@ -48,6 +48,17 @@ public class SubscriptionPayment : AuditableEntity
 
     public DateTimeOffset? VoidedAt { get; set; }
 
+    /// <summary>
+    /// Meses regalados: no entró dinero. Es la válvula para el cliente que este mes no puede
+    /// pagar y que preferimos conservar, y va marcado y no como un pago de cero porque son
+    /// dos cosas distintas: el historial tiene que poder contestar cuánto se le regaló.
+    /// </summary>
+    /// <remarks>
+    /// No deja documento nunca: sin dinero no hay nada que facturar, y emitirle al taller un
+    /// comprobante por cero sería declararle al SAR una venta que no existió.
+    /// </remarks>
+    public bool IsCourtesy { get; set; }
+
     public string? Note { get; set; }
 
     /// <summary>Quién de nosotros lo registró.</summary>
