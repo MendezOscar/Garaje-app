@@ -18,6 +18,9 @@ import '../../features/receivables/receivables_screen.dart';
 import '../../features/sales/counter_sale_screen.dart';
 import '../../features/sales/sales_screen.dart';
 import '../../features/users/users_screen.dart';
+import '../../features/quotes/new_quote_screen.dart';
+import '../../features/quotes/quote_detail_screen.dart';
+import '../../features/quotes/quotes_screen.dart';
 import '../../features/service_requests/new_service_request_screen.dart';
 import '../../features/service_requests/service_requests_screen.dart';
 import '../../features/appointments/appointments_screen.dart';
@@ -97,7 +100,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return (auth as AuthSignedIn).user.esDueno ? null : homeRouteFor(auth.user.role);
       }
 
-      if (rutasDelMando.contains(location)) {
+      // Las cotizaciones del taller son del negocio, pero el detalle lleva el id en el
+      // camino, así que no cabe en una lista de caminos exactos.
+      if (rutasDelMando.contains(location) || location.startsWith('/cotizaciones/')) {
         return (auth as AuthSignedIn).user.manda ? null : homeRouteFor(auth.user.role);
       }
 
@@ -143,6 +148,8 @@ const rutasDelMando = {
   '/ventas',
   '/mostrador',
   '/clientes',
+  '/cotizaciones',
+  '/cotizaciones/nueva',
 
   // El armado que lleva dinero: las motos de todos con sus dos precios, la factura al
   // contratista y el pago al técnico. Lo de registrar está en las del taller.
@@ -246,6 +253,15 @@ List<RouteBase> garajRoutes() => [
       ),
       GoRoute(path: '/inventario', builder: (_, __) => const InventoryScreen()),
       GoRoute(path: '/requerimientos', builder: (_, __) => const ServiceRequestsScreen()),
+
+      // «/nueva» antes que «/:id»: go_router prueba en orden y si no, «nueva» se tomaría
+      // por el id de una cotización que no existe.
+      GoRoute(path: '/cotizaciones', builder: (_, __) => const QuotesScreen()),
+      GoRoute(path: '/cotizaciones/nueva', builder: (_, __) => const NewQuoteScreen()),
+      GoRoute(
+        path: '/cotizaciones/:id',
+        builder: (_, state) => QuoteDetailScreen(id: state.pathParameters['id']!),
+      ),
     ];
 
 String homeRouteFor(AppRole role) => switch (role) {

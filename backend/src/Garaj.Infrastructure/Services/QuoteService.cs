@@ -3,7 +3,9 @@ using Garaj.Application.Common;
 using Garaj.Application.Media;
 using Garaj.Application.Notifications;
 using Garaj.Application.Quotes;
+using Garaj.Application.Sales;
 using Garaj.Application.Tenants;
+using Garaj.Application.WorkOrders;
 using Garaj.Domain.Entities;
 using Garaj.Domain.Enums;
 using Garaj.Domain.Rules;
@@ -24,6 +26,8 @@ public class QuoteService(
     IMediaService media,
     ReceptionDocuments receptionDocuments,
     IDocumentCache documentos,
+    IWorkOrderService workOrders,
+    ISaleService sales,
     INotificationPublisher notifications) : IQuoteService
 {
     /// <summary>
@@ -86,7 +90,9 @@ public class QuoteService(
                 x.SentAt,
                 x.RespondedAt,
                 x.CreatedAt,
-                x.ValidUntil != null && x.ValidUntil < now && x.RespondedAt == null))
+                x.ValidUntil != null && x.ValidUntil < now && x.RespondedAt == null,
+                x.SaleId,
+                db.Sales.Where(v => v.Id == x.SaleId).Select(v => v.Number).FirstOrDefault()))
             .ToListAsync(ct);
 
         return new PagedResult<QuoteListItemDto>(items, total, query.Page, query.PageSize);
@@ -121,6 +127,7 @@ public class QuoteService(
         {
             CustomerId = customer.Id,
             VehicleId = request.VehicleId,
+            EquipmentId = request.EquipmentId,
             BranchId = branchId,
             ServiceRequestId = request.ServiceRequestId,
             WorkOrderId = request.WorkOrderId,
@@ -128,6 +135,7 @@ public class QuoteService(
             Status = QuoteStatus.Draft,
             ValidUntil = request.ValidUntil?.ToUniversalTime() ?? clock.UtcNow.AddDays(15),
             Notes = request.Notes?.Trim(),
+            Reason = Motivo(request.Reason),
             TaxRate = request.TaxRate ?? TasaAlNacer(taller),
             PricesIncludedTax = taller.PricesIncludeTax
         };
@@ -182,6 +190,9 @@ public class QuoteService(
             Status = QuoteStatus.Draft,
             ValidUntil = request.ValidUntil?.ToUniversalTime() ?? clock.UtcNow.AddDays(15),
             Notes = request.Notes?.Trim() ?? order.Description,
+            // Lo que ya decía la orden es el motivo: si esta cotización se mira después, dice
+            // de qué era sin tener que abrir la orden.
+            Reason = Motivo(order.Description),
             TaxRate = TasaAlNacer(tallerDeLaOrden),
             PricesIncludedTax = tallerDeLaOrden.PricesIncludeTax
         };
@@ -284,6 +295,195 @@ public class QuoteService(
         return await GetAsync(quote.Id, ct);
     }
 
+    /// <summary>Lo que se escribe como motivo, ya limpio. Vacío es null, no cadena vacía.</summary>
+    private static string? Motivo(string? texto) =>
+        string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
+    /// <summary>
+    /// La cotización que todavía puede terminar en algo.
+    /// </summary>
+    /// <remarks>
+    /// Una cotización termina **una sola vez**: convertirla dos veces abriría dos órdenes del
+    /// mismo presupuesto, o le cobraría al cliente lo mismo dos veces. El borrador no se
+    /// convierte —el cliente no lo ha visto— y lo rechazado tampoco. Lo vencido sí: el cliente
+    /// que aparece a los veinte días no es un error del sistema.
+    /// </remarks>
+    private async Task<Quote> FindConvertibleAsync(Guid id, CancellationToken ct)
+    {
+        var scope = AccessScope.From(tenantContext);
+        scope.EnsureManagement();
+
+        var quote = await db.Quotes.FirstOrDefaultAsync(q => q.Id == id, ct)
+            ?? throw new NotFoundException("La cotización no existe.");
+
+        scope.EnsureBranchAllowed(quote.BranchId);
+
+        if (quote.WorkOrderId is { } orden)
+        {
+            var numero = await db.WorkOrders.Where(w => w.Id == orden)
+                .Select(w => w.Number).FirstOrDefaultAsync(ct);
+
+            throw new ConflictException($"Esta cotización ya es de la orden {numero}.");
+        }
+
+        if (quote.SaleId is { } venta)
+        {
+            var numero = await db.Sales.Where(v => v.Id == venta)
+                .Select(v => v.Number).FirstOrDefaultAsync(ct);
+
+            throw new ConflictException($"Esta cotización ya se cobró en la venta {numero}.");
+        }
+
+        if (quote.Status == QuoteStatus.Rejected)
+            throw new ConflictException("El cliente rechazó esta cotización.");
+
+        if (quote.Status == QuoteStatus.Draft)
+            throw new ConflictException(
+                "Es un borrador: mándeselo al cliente antes de convertirlo.");
+
+        return quote;
+    }
+
+    public async Task<WorkOrderDetailDto> ConvertToWorkOrderAsync(
+        Guid id, ConvertQuoteToWorkOrderRequest request, CancellationToken ct = default)
+    {
+        var quote = await FindConvertibleAsync(id, ct);
+
+        if (quote.VehicleId is null && quote.EquipmentId is null)
+            throw new AppException(
+                "La cotización no dice de qué es: elija el vehículo antes de abrir la orden.");
+
+        var descripcion = Motivo(request.Description) ?? quote.Reason
+            ?? throw new AppException("Escriba por qué entra: la orden necesita una descripción.");
+
+        var order = await workOrders.CreateAsync(
+            new CreateWorkOrderRequest(
+                quote.BranchId,
+                quote.VehicleId,
+                descripcion,
+                request.AssignedTechnicianId,
+                request.MileageIn,
+                request.PromisedAt,
+                quote.EquipmentId),
+            ct);
+
+        quote.WorkOrderId = order.Id;
+
+        // La falla que entró por la bandeja no puede quedar ahí esperando que alguien la
+        // apruebe: ya se convirtió, solo que por este camino.
+        if (quote.ServiceRequestId is { } requerimiento)
+        {
+            var creada = await db.WorkOrders.FirstAsync(w => w.Id == order.Id, ct);
+            creada.ServiceRequestId = requerimiento;
+
+            var falla = await db.ServiceRequests
+                .FirstOrDefaultAsync(r => r.Id == requerimiento, ct);
+
+            if (falla is not null && falla.Status != ServiceRequestStatus.Converted)
+            {
+                falla.Status = ServiceRequestStatus.Converted;
+                falla.WorkOrderId = order.Id;
+            }
+        }
+
+        if (request.CopyTasks)
+            await CopiarLaManoDeObraAsync(quote.Id, order.Id, request.AssignedTechnicianId, ct);
+
+        await db.SaveChangesAsync(ct);
+
+        return await workOrders.GetAsync(order.Id, ct);
+    }
+
+    /// <summary>
+    /// Cada línea de mano de obra cotizada se vuelve un paso de la orden, con el precio que el
+    /// cliente aprobó.
+    /// </summary>
+    /// <remarks>
+    /// El precio va escrito a mano aunque la línea venga del catálogo, y manda sobre el del
+    /// servicio: el cliente aprobó un total y es el que tiene que pagar, aunque el catálogo
+    /// haya subido entre la cotización y la orden.
+    ///
+    /// Los repuestos **no** se copian aquí: para eso está «traer los de la cotización», que
+    /// los deja por confirmar sin descontar la bodega. Lo cotizado es una propuesta.
+    /// </remarks>
+    private async Task CopiarLaManoDeObraAsync(
+        Guid quoteId, Guid workOrderId, Guid? technicianId, CancellationToken ct)
+    {
+        var lineas = await db.QuoteLines
+            .Where(l => l.QuoteId == quoteId && l.LineType == LineType.Labor)
+            .OrderBy(l => l.Sequence)
+            .ToListAsync(ct);
+
+        var secuencia = 0;
+
+        foreach (var linea in lineas)
+        {
+            db.WorkOrderTasks.Add(new WorkOrderTask
+            {
+                WorkOrderId = workOrderId,
+                // El título del paso es más corto que la descripción de una línea.
+                Title = linea.Description.Length <= 200
+                    ? linea.Description
+                    : linea.Description[..197].TrimEnd() + "…",
+                Sequence = ++secuencia,
+                // El paso nace con el técnico de la orden, como cuando se agrega a mano.
+                AssignedTechnicianId = technicianId,
+                LaborServiceId = linea.LaborServiceId,
+                ManualLaborPrice = linea.Total
+            });
+        }
+    }
+
+    public async Task<SaleDetailDto> ConvertToSaleAsync(
+        Guid id, ConvertQuoteToSaleRequest request, CancellationToken ct = default)
+    {
+        var quote = await FindConvertibleAsync(id, ct);
+
+        var lineas = await db.QuoteLines
+            .Where(l => l.QuoteId == quote.Id)
+            .OrderBy(l => l.Sequence)
+            .ToListAsync(ct);
+
+        if (lineas.Count == 0)
+            throw new AppException("La cotización no tiene nada que cobrar.");
+
+        // Si falta existencia, la venta falla entera y dice cuál repuesto: una venta a medias
+        // —la mitad cobrada y la mitad no— no se arregla después.
+        var sale = await sales.CreateAsync(
+            new CreateSaleRequest(
+                quote.BranchId,
+                quote.CustomerId,
+                request.PaymentMethod,
+                null,
+                $"De la cotización {quote.Number}.",
+                // La tasa es la que se congeló al cotizar: lo que el cliente aprobó es lo que
+                // se le cobra.
+                quote.TaxRate,
+                lineas.Select(l => new SaleLineRequest(
+                    l.LineType,
+                    // Lo que se compra afuera nunca entró a la bodega, así que no puede salir
+                    // de ella: va como línea de texto, sin repuesto del catálogo detrás.
+                    l.BoughtOutside ? null : l.PartId,
+                    l.LaborServiceId,
+                    l.Description,
+                    l.Quantity,
+                    l.UnitPrice,
+                    l.Discount)).ToList(),
+                request.DueDate,
+                request.InitialPayment,
+                request.Fiscal,
+                request.CustomerTaxId,
+                request.CustomerName,
+                quote.VehicleId,
+                request.WarrantyDays),
+            ct);
+
+        quote.SaleId = sale.Id;
+        await db.SaveChangesAsync(ct);
+
+        return sale;
+    }
+
     public async Task<QuoteDetailDto> UpdateAsync(
         Guid id, UpdateQuoteRequest request, CancellationToken ct = default)
     {
@@ -291,6 +491,9 @@ public class QuoteService(
 
         quote.ValidUntil = request.ValidUntil?.ToUniversalTime() ?? quote.ValidUntil;
         quote.Notes = request.Notes?.Trim();
+        // El motivo solo se pisa si viene: la pantalla que edita el pie del presupuesto no
+        // manda el motivo, y mandarlo vacío lo borraría.
+        if (Motivo(request.Reason) is { } motivo) quote.Reason = motivo;
         if (request.TaxRate is { } rate) quote.TaxRate = rate;
 
         await db.SaveChangesAsync(ct);
@@ -865,6 +1068,11 @@ public class QuoteService(
                 .Where(w => w.Id == orderId).Select(w => w.Number).FirstOrDefaultAsync(ct)
             : null;
 
+        var saleNumber = quote.SaleId is { } saleId
+            ? await db.Sales.AsNoTracking().IgnoreQueryFilters()
+                .Where(v => v.Id == saleId).Select(v => v.Number).FirstOrDefaultAsync(ct)
+            : null;
+
         var editable = quote.Status is QuoteStatus.Draft or QuoteStatus.Sent or QuoteStatus.Expired;
 
         return new QuoteDetailDto(
@@ -883,6 +1091,7 @@ public class QuoteService(
             quote.WorkOrderId,
             workOrderNumber,
             quote.Notes,
+            quote.Reason,
             quote.Subtotal,
             quote.DiscountTotal,
             quote.TaxRate,
@@ -907,7 +1116,10 @@ public class QuoteService(
                     l.Sequence, l.Quantity, l.UnitPrice, l.Discount, l.Total,
                     l.BoughtOutside, l.SupplierName))
                 .ToList(),
-            vehicle?.Kind ?? AssetKind.Vehicle);
+            vehicle?.Kind ?? AssetKind.Vehicle,
+            quote.SaleId,
+            saleNumber,
+            quote.WorkOrderId is not null || quote.SaleId is not null);
     }
 
     private async Task<PublicQuoteDto> MapPublicAsync(Quote quote, CancellationToken ct)

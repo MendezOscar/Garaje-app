@@ -16,7 +16,30 @@ public class Quote : TenantEntity, IBranchEntity
     /// <summary>El equipo cotizado, en un taller de equipos. Excluyente con el anterior.</summary>
     public Guid? EquipmentId { get; set; }
     public Guid? ServiceRequestId { get; set; }
+
+    /// <summary>
+    /// La orden que salió de esta cotización, o la orden de la que nació. Es lo mismo visto
+    /// desde los dos lados, y por eso es un solo campo: una cotización y una orden se
+    /// emparejan una vez.
+    /// </summary>
     public Guid? WorkOrderId { get; set; }
+
+    /// <summary>
+    /// La venta en que se cobró, cuando se convirtió en venta de mostrador en vez de abrir
+    /// una orden. Con esto y con <see cref="WorkOrderId"/> se sabe en qué terminó, y que no
+    /// termine dos veces.
+    /// </summary>
+    public Guid? SaleId { get; set; }
+
+    /// <summary>
+    /// Qué se cotiza: la falla que reportó el cliente, dicha con sus palabras. Es lo que
+    /// después se vuelve la descripción de la orden.
+    /// </summary>
+    /// <remarks>
+    /// Va aparte de <see cref="Notes"/>, que son las condiciones del presupuesto y salen
+    /// impresas al pie. Mezclarlos dejaba la conversión adivinando por qué entra el vehículo.
+    /// </remarks>
+    public string? Reason { get; set; }
 
     /// <summary>Correlativo legible por sucursal, ej. "COT-SUR-000045".</summary>
     public string Number { get; set; } = null!;

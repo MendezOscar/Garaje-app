@@ -67,6 +67,63 @@ class QuoteRepository {
     return Quote.fromJson(response.data!);
   }
 
+  /// La cotización suelta: la del que llama a preguntar cuánto le sale, antes de que nadie
+  /// abra una orden. [reason] es la falla que reporta, y es lo que después se vuelve la
+  /// descripción de la orden si se convierte.
+  Future<Quote> create({
+    required String customerId,
+    String? vehicleId,
+    String? equipmentId,
+    String? branchId,
+    String? serviceRequestId,
+    String? reason,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/quotes',
+      data: {
+        'customerId': customerId,
+        'vehicleId': vehicleId,
+        'equipmentId': equipmentId,
+        'branchId': branchId,
+        'serviceRequestId': serviceRequestId,
+        'reason': reason,
+      },
+    );
+
+    return Quote.fromJson(response.data!);
+  }
+
+  /// Abre la orden de trabajo de la cotización y las empareja. Devuelve el id de la orden,
+  /// que es a donde hay que irse: lo que sigue —repuestos, técnico— se hace allá.
+  Future<String> convertToWorkOrder(String id, {String? technicianId}) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/quotes/$id/work-order',
+      data: {'assignedTechnicianId': technicianId},
+    );
+
+    return response.data!['id'] as String;
+  }
+
+  /// La cobra como venta de mostrador. Descuenta la bodega en el acto, así que el servidor
+  /// la niega entera —y dice cuál repuesto— si falta existencia. Devuelve el número.
+  Future<String> convertToSale(
+    String id, {
+    required int paymentMethod,
+    bool fiscal = false,
+    double? initialPayment,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/quotes/$id/sale',
+      data: {
+        'paymentMethod': paymentMethod,
+        'fiscal': fiscal,
+        'initialPayment': initialPayment,
+      },
+    );
+
+    return response.data!['number'] as String;
+  }
+
   /// Agrega una línea. El precio va null cuando sale del catálogo: lo pone el servidor, que
   /// es el que manda en los totales.
   Future<Quote> addLine(
@@ -143,6 +200,7 @@ class QuoteRepository {
     DateTime? validUntil,
     String? notes,
     double? taxRate,
+    String? reason,
   }) async {
     final response = await _dio.put<Map<String, dynamic>>(
       '/api/quotes/$id',
@@ -150,6 +208,7 @@ class QuoteRepository {
         'validUntil': validUntil?.toUtc().toIso8601String(),
         'notes': notes,
         'taxRate': taxRate,
+        'reason': reason,
       },
     );
 
@@ -187,6 +246,13 @@ final workOrderQuotesProvider =
 /// Las cotizaciones del Cliente. El backend le devuelve solo las suyas; al Técnico, ninguna.
 /// Sin líneas: para el listado basta el total y si todavía puede responderla.
 final myQuotesProvider = FutureProvider.autoDispose<List<Quote>>(
+  (ref) => ref.watch(quoteRepositoryProvider).list(),
+);
+
+/// Las del taller, para la pantalla propia de Cotizaciones. Es el mismo endpoint —el backend
+/// ya decide qué le toca ver a cada rol—, aparte para que recargar una lista no invalide la
+/// otra.
+final quotesProvider = FutureProvider.autoDispose<List<Quote>>(
   (ref) => ref.watch(quoteRepositoryProvider).list(),
 );
 

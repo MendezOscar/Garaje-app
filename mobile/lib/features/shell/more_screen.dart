@@ -138,6 +138,11 @@ class MoreScreen extends ConsumerWidget {
                   route: '/requerimientos',
                 ),
                 _Row(
+                  icon: Icons.request_quote_outlined,
+                  label: 'Cotizaciones',
+                  route: '/cotizaciones',
+                ),
+                _Row(
                   icon: Icons.event_available_outlined,
                   label: 'Citas',
                   foot: d == null

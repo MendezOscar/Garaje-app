@@ -98,8 +98,13 @@ class Quote {
     required this.isExpired,
     required this.isEditable,
     this.vehicleLabel,
+    this.workOrderId,
     this.workOrderNumber,
+    this.saleId,
+    this.saleNumber,
+    this.isConverted = false,
     this.notes,
+    this.reason,
     this.validUntil,
     this.respondedAt,
     this.customerResponseNote,
@@ -113,8 +118,14 @@ class Quote {
         customerName: json['customerName'] as String,
         customerPhone: json['customerPhone'] as String,
         vehicleLabel: json['vehicleLabel'] as String?,
+        workOrderId: json['workOrderId'] as String?,
         workOrderNumber: json['workOrderNumber'] as String?,
+        saleId: json['saleId'] as String?,
+        saleNumber: json['saleNumber'] as String?,
+        isConverted: json['isConverted'] as bool? ??
+            (json['workOrderId'] != null || json['saleId'] != null),
         notes: json['notes'] as String?,
+        reason: json['reason'] as String?,
         subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0,
         taxRate: (json['taxRate'] as num?)?.toDouble() ?? 0,
         taxTotal: (json['taxTotal'] as num?)?.toDouble() ?? 0,
@@ -140,8 +151,21 @@ class Quote {
   final String customerName;
   final String customerPhone;
   final String? vehicleLabel;
+  final String? workOrderId;
   final String? workOrderNumber;
+
+  /// La venta en que se cobró, si se convirtió en venta de mostrador.
+  final String? saleId;
+  final String? saleNumber;
+
+  /// Si ya terminó en una orden o en una venta. Se deduce de las dos de arriba: no es un
+  /// estado más de [QuoteStatus].
+  final bool isConverted;
+
   final String? notes;
+
+  /// La falla reportada: lo que se cotiza, y después la descripción de la orden.
+  final String? reason;
   final double subtotal;
   final double taxRate;
   final double taxTotal;

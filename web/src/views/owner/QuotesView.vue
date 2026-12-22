@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { errorMessage } from '@/api/client'
 import { laborServicesApi, partsApi, quotesApi, tenantApi } from '@/api/garaj'
 import EmptyState from '@/components/EmptyState.vue'
 import ErrorNote from '@/components/ErrorNote.vue'
 import FilterBar from '@/components/FilterBar.vue'
+import NewServiceRequestForm from '@/components/NewServiceRequestForm.vue'
 import PeriodSelect from '@/components/PeriodSelect.vue'
 import PhotoGallery from '@/components/PhotoGallery.vue'
 import SkeletonList from '@/components/SkeletonList.vue'
 import {
   LINE_TYPE_LABEL,
   LineType,
+  PAYMENT_METHOD_LABEL,
+  PaymentMethod,
   QUOTE_STATUS_LABEL,
   QuoteStatus,
   type LaborService,
@@ -24,6 +27,7 @@ import { useAuthStore } from '@/stores/auth'
 import { formatDate, formatMoney, formatQuantity, sinIsv } from '@/utils/format'
 
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 
 const quotes = ref<QuoteListItem[]>([])
@@ -385,6 +389,68 @@ async function copyLink() {
   shared.value = 'Enlace copiado.'
 }
 
+/**
+ * La cotización recién creada desde la hoja de mostrador: se abre para ponerle líneas, que es
+ * lo único que falta. Sin esto habría que buscarla en la lista que acaba de cambiar.
+ */
+async function alCotizar(cotizacion: QuoteDetail) {
+  pestana.value = 'borradores'
+  await load()
+  await open(cotizacion.id)
+}
+
+/**
+ * Abre la orden de esta cotización y se va a ella: lo que sigue —cargar repuestos, asignar
+ * técnico— se hace allá, no aquí.
+ */
+async function convertirAOrden() {
+  const quote = selected.value!
+
+  if (!confirm(`¿Abrir la orden de trabajo de ${quote.number}?`)) return
+
+  busy.value = true
+  error.value = ''
+  try {
+    const orden = await quotesApi.convertToWorkOrder(quote.id, {})
+    router.push({ name: 'work-order', params: { id: orden.id } })
+  } catch (e) {
+    error.value = errorMessage(e, 'No se pudo abrir la orden.')
+  } finally {
+    busy.value = false
+  }
+}
+
+/** Lo que hay que decidir para cobrar, que la cotización no sabe. */
+const cobrando = ref(false)
+const cobro = ref({ paymentMethod: PaymentMethod.Cash, fiscal: false, initialPayment: '' })
+
+/**
+ * La cobra de mostrador. Descuenta la bodega, así que si falta existencia el servidor la
+ * niega entera y dice cuál repuesto: no se cobra media cotización.
+ */
+async function convertirAVenta() {
+  const quote = selected.value!
+
+  busy.value = true
+  error.value = ''
+  try {
+    const venta = await quotesApi.convertToSale(quote.id, {
+      paymentMethod: cobro.value.paymentMethod,
+      fiscal: cobro.value.fiscal,
+      initialPayment: Number(cobro.value.initialPayment) || null,
+    })
+
+    cobrando.value = false
+    shared.value = `Cobrada en la venta ${venta.number}.`
+    selected.value = await quotesApi.get(quote.id)
+    await load()
+  } catch (e) {
+    error.value = errorMessage(e, 'No se pudo cobrar la cotización.')
+  } finally {
+    busy.value = false
+  }
+}
+
 /** El Dueño registra la respuesta cuando el cliente contesta por teléfono, no por el link. */
 function respond(approve: boolean) {
   const note = prompt(
@@ -408,6 +474,10 @@ onMounted(async () => {
   else pestana.value = 'todas'
 
   const pedida = typeof route.query.id === 'string' ? route.query.id : quotes.value[0]?.id
+
+  // Una cotización recién creada es un borrador: en la pestaña que toque por defecto no
+  // aparecería, y quien acaba de crearla la está buscando en la lista.
+  if (typeof route.query.id === 'string') pestana.value = 'borradores'
 
   if (pedida) await open(pedida)
 })
@@ -462,6 +532,9 @@ onMounted(async () => {
       </button>
     </div>
 
+    <!-- La cotización que no nace de una orden: el que llama a preguntar cuánto le sale. -->
+    <NewServiceRequestForm mode="quote" @cotizada="alCotizar" />
+
     <FilterBar>
       <PeriodSelect inicial="mes" @cambio="cambiarPeriodo" />
     </FilterBar>
@@ -478,7 +551,7 @@ onMounted(async () => {
           :hint="
             quotes.length
               ? 'Pruebe con otra pestaña o con otro periodo.'
-              : 'Se crean desde el detalle de una orden de trabajo.'
+              : 'Con «Nueva cotización» aquí arriba, o desde el detalle de una orden.'
           "
         />
 
@@ -520,6 +593,10 @@ onMounted(async () => {
             {{ QUOTE_STATUS_LABEL[selected.status] }}
           </span>
         </header>
+
+        <!-- Qué se cotiza, con las palabras del cliente. Es lo que después se vuelve la
+             descripción de la orden, así que se lee antes que los precios. -->
+        <p v-if="selected.reason" class="motivo">{{ selected.reason }}</p>
 
         <p v-if="selected.notes" class="notes">{{ selected.notes }}</p>
 
@@ -706,6 +783,83 @@ onMounted(async () => {
             <button type="button" :disabled="busy" @click="respond(true)">Aprobó por teléfono</button>
             <button type="button" :disabled="busy" @click="respond(false)">Rechazó</button>
           </template>
+        </div>
+
+        <!-- En qué terminó. Una cotización toma un camino y uno solo: con cualquiera de los
+             dos puestos, los botones desaparecen y queda dicho adónde fue. -->
+        <p v-if="selected.workOrderId" class="convertida">
+          Es de la orden
+          <RouterLink :to="{ name: 'work-order', params: { id: selected.workOrderId } }">
+            {{ selected.workOrderNumber }}
+          </RouterLink>.
+        </p>
+        <p v-else-if="selected.saleNumber" class="convertida">
+          Cobrada en la venta <strong>{{ selected.saleNumber }}</strong>.
+        </p>
+
+        <div v-else-if="!selected.isConverted && selected.status !== QuoteStatus.Draft
+          && selected.status !== QuoteStatus.Rejected" class="salidas">
+          <p class="muted small">
+            La cotización aprobada sale por uno de los dos lados, y por uno solo.
+          </p>
+
+          <div class="actions">
+            <button type="button" :disabled="busy || !selected.lines.length" @click="convertirAOrden">
+              Abrir la orden
+            </button>
+            <button
+              type="button"
+              :disabled="busy || !selected.lines.length"
+              @click="cobrando = !cobrando"
+            >
+              Cobrar ahora
+            </button>
+          </div>
+
+          <form v-if="cobrando" class="cobro" @submit.prevent="convertirAVenta">
+            <div class="campos">
+              <label>
+                Con qué paga
+                <select v-model.number="cobro.paymentMethod">
+                  <option
+                    v-for="(etiqueta, clave) in PAYMENT_METHOD_LABEL"
+                    :key="clave"
+                    :value="Number(clave)"
+                  >
+                    {{ etiqueta }}
+                  </option>
+                </select>
+              </label>
+              <label>
+                Abono (opcional)
+                <input v-model="cobro.initialPayment" type="number" min="0" step="0.01" />
+              </label>
+            </div>
+
+            <label class="check">
+              <input v-model="cobro.fiscal" type="checkbox" />
+              Con CAI: consume un número del rango autorizado
+            </label>
+
+            <p v-if="cobro.fiscal && selected.taxRate === 0" class="aviso">
+              Esta cotización se armó sin ISV. Si el taller lo cobra por encima del precio, la
+              factura va a salir por más de lo que el cliente aprobó.
+            </p>
+
+            <p class="muted small">
+              La venta descuenta la bodega en el acto. Si falta existencia de algún repuesto no
+              se cobra nada y el servidor dice cuál es.
+            </p>
+
+            <div class="actions">
+              <button type="submit" class="primary" :disabled="busy">
+                Cobrar {{ formatMoney(selected.total) }}
+              </button>
+              <button type="button" class="link" :disabled="busy" @click="cobrando = false">
+                Cancelar
+              </button>
+            </div>
+          </form>
         </div>
 
         <p v-if="shared" class="muted small">{{ shared }}</p>
@@ -994,6 +1148,40 @@ td {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.motivo {
+  margin: 0 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.convertida {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.salidas {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.cobro {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cobro .campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+}
+
+.aviso {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--warning, var(--danger));
 }
 
 .editar-linea .acciones {

@@ -65,7 +65,10 @@ public record QuoteListItemDto(
     DateTimeOffset? SentAt,
     DateTimeOffset? RespondedAt,
     DateTimeOffset CreatedAt,
-    bool IsExpired);
+    bool IsExpired,
+    /// <summary>La venta en que se cobró, si se convirtió en venta de mostrador.</summary>
+    Guid? SaleId = null,
+    string? SaleNumber = null);
 
 public record QuoteDetailDto(
     Guid Id,
@@ -83,6 +86,8 @@ public record QuoteDetailDto(
     Guid? WorkOrderId,
     string? WorkOrderNumber,
     string? Notes,
+    /// <summary>La falla reportada: lo que se cotiza, y después la descripción de la orden.</summary>
+    string? Reason,
     decimal Subtotal,
     decimal DiscountTotal,
     decimal TaxRate,
@@ -102,8 +107,21 @@ public record QuoteDetailDto(
     string? PublicUrl,
     IReadOnlyList<QuoteLineDto> Lines,
     /// <summary>Si lo cotizado es un vehículo o un equipo. Cambia rótulos, no la cotización.</summary>
-    AssetKind Kind = AssetKind.Vehicle);
+    AssetKind Kind = AssetKind.Vehicle,
+    Guid? SaleId = null,
+    string? SaleNumber = null,
+    /// <summary>
+    /// Si ya terminó en algo —una orden o una venta—. No es un estado nuevo: se deduce, para
+    /// no tocar <see cref="QuoteStatus"/>, que leen el panel, la app, el PDF y la página
+    /// pública.
+    /// </summary>
+    bool IsConverted = false);
 
+/// <param name="Reason">
+/// La falla que reporta el cliente. Es lo que se cotiza cuando no hay orden abierta, y lo que
+/// después se vuelve la descripción de la orden si se convierte.
+/// </param>
+/// <param name="EquipmentId">El equipo cotizado, en un taller de equipos. Excluyente con el vehículo.</param>
 public record CreateQuoteRequest(
     Guid CustomerId,
     Guid? VehicleId,
@@ -113,12 +131,15 @@ public record CreateQuoteRequest(
     DateTimeOffset? ValidUntil,
     string? Notes,
     // Si va null se usa el impuesto por defecto del taller.
-    decimal? TaxRate);
+    decimal? TaxRate,
+    string? Reason = null,
+    Guid? EquipmentId = null);
 
 public record UpdateQuoteRequest(
     DateTimeOffset? ValidUntil,
     string? Notes,
-    decimal? TaxRate);
+    decimal? TaxRate,
+    string? Reason = null);
 
 /// <param name="Description">
 /// Opcional: si va vacío se toma el del catálogo. Se congela en la línea, para que
@@ -150,6 +171,47 @@ public record QuoteFromWorkOrderRequest(
     bool IncludeParts = true,
     // Incluye los pasos de la reparación que tengan servicio de mano de obra asignado.
     bool IncludeTasks = true);
+
+/// <summary>
+/// Abrir la orden de trabajo de una cotización aprobada: el vehículo se queda en el taller.
+/// </summary>
+/// <param name="Description">
+/// Por qué entra el vehículo. Vacío toma el motivo de la cotización; si tampoco lo tiene, la
+/// conversión se niega en vez de abrir una orden que no dice de qué es.
+/// </param>
+/// <param name="CopyTasks">
+/// Copia la mano de obra cotizada como pasos de la orden, cada uno con el precio aprobado.
+/// Los repuestos **no** se copian aquí: entran con «traer los de la cotización», que los deja
+/// por confirmar sin tocar la bodega.
+/// </param>
+public record ConvertQuoteToWorkOrderRequest(
+    string? Description = null,
+    Guid? AssignedTechnicianId = null,
+    DateTimeOffset? PromisedAt = null,
+    int? MileageIn = null,
+    bool CopyTasks = true);
+
+/// <summary>
+/// Cobrar la cotización como venta de mostrador, sin abrir orden: el cliente se lleva los
+/// repuestos, o el trabajo es de veinte minutos.
+/// </summary>
+/// <remarks>
+/// A diferencia de la orden, esto **descuenta la bodega** en el acto. Lo que la cotización
+/// marcó como comprado afuera entra como texto libre, sin repuesto del catálogo detrás: nunca
+/// entró a la bodega y no puede salir de ella.
+/// </remarks>
+/// <param name="Fiscal">
+/// Consume un número del rango del SAR. Ojo con el total: si la cotización se armó sin ISV y
+/// el taller lo cobra por encima, la factura sale por más de lo que el cliente aprobó.
+/// </param>
+public record ConvertQuoteToSaleRequest(
+    PaymentMethod PaymentMethod,
+    bool Fiscal = false,
+    decimal? InitialPayment = null,
+    DateTimeOffset? DueDate = null,
+    string? CustomerTaxId = null,
+    string? CustomerName = null,
+    int? WarrantyDays = null);
 
 public record QuoteQuery : PageQuery
 {
@@ -269,6 +331,20 @@ public interface IQuoteService
     Task<QuoteDetailDto> UpdateLineAsync(
         Guid id, Guid lineId, SaveQuoteLineRequest request, CancellationToken ct = default);
     Task<QuoteDetailDto> RemoveLineAsync(Guid id, Guid lineId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Abre la orden de trabajo de esta cotización y las empareja. Una cotización termina una
+    /// sola vez: si ya tiene orden o ya se cobró, responde 409.
+    /// </summary>
+    Task<WorkOrders.WorkOrderDetailDto> ConvertToWorkOrderAsync(
+        Guid id, ConvertQuoteToWorkOrderRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// La cobra como venta de mostrador. Descuenta la bodega, así que se niega entera —y dice
+    /// cuál repuesto— si no hay existencia: una venta a medias no se arregla después.
+    /// </summary>
+    Task<Sales.SaleDetailDto> ConvertToSaleAsync(
+        Guid id, ConvertQuoteToSaleRequest request, CancellationToken ct = default);
 
     /// <summary>La marca como enviada y devuelve el link de WhatsApp con el mensaje armado.</summary>
     Task<WhatsAppLinkDto> SendAsync(Guid id, CancellationToken ct = default);

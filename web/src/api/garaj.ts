@@ -1007,12 +1007,56 @@ export const quotesApi = {
     const { data } = await api.post<QuoteDetail>('/api/quotes/from-work-order', body)
     return data
   },
-  async create(body: { customerId: string; vehicleId?: string; branchId?: string; notes?: string }) {
+  /**
+   * La cotización suelta: la del que llama a preguntar cuánto le sale, antes de que nadie
+   * abra una orden. `reason` es la falla que reporta.
+   */
+  async create(body: {
+    customerId: string
+    vehicleId?: string
+    equipmentId?: string
+    branchId?: string
+    serviceRequestId?: string
+    reason?: string
+    notes?: string
+  }) {
     const { data } = await api.post<QuoteDetail>('/api/quotes', body)
     return data
   },
-  async update(id: string, body: { validUntil?: string; notes?: string; taxRate?: number }) {
+  async update(
+    id: string,
+    body: { validUntil?: string; notes?: string; taxRate?: number; reason?: string },
+  ) {
     const { data } = await api.put<QuoteDetail>(`/api/quotes/${id}`, body)
+    return data
+  },
+  /** Abre la orden de trabajo de la cotización y las empareja. */
+  async convertToWorkOrder(
+    id: string,
+    body: {
+      description?: string
+      assignedTechnicianId?: string | null
+      promisedAt?: string
+      mileageIn?: number
+      copyTasks?: boolean
+    } = {},
+  ) {
+    const { data } = await api.post<WorkOrderDetail>(`/api/quotes/${id}/work-order`, body)
+    return data
+  },
+  /** La cobra como venta de mostrador. Descuenta bodega: falla si no hay existencia. */
+  async convertToSale(
+    id: string,
+    body: {
+      paymentMethod: PaymentMethod
+      fiscal?: boolean
+      initialPayment?: number | null
+      dueDate?: string | null
+      customerTaxId?: string | null
+      warrantyDays?: number | null
+    },
+  ) {
+    const { data } = await api.post<SaleDetail>(`/api/quotes/${id}/sale`, body)
     return data
   },
   async addLine(id: string, body: SaveQuoteLine) {

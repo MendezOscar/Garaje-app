@@ -10,6 +10,7 @@ public class QuoteConfiguration : IEntityTypeConfiguration<Quote>
     {
         b.Property(x => x.Number).HasMaxLength(30).IsRequired();
         b.Property(x => x.Notes).HasMaxLength(2000);
+        b.Property(x => x.Reason).HasMaxLength(500);
         b.Property(x => x.CustomerResponseNote).HasMaxLength(1000);
 
         // Verdadero: lo que ya estaba se armó con el impuesto dentro del precio.

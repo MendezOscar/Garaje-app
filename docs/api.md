@@ -314,9 +314,11 @@ link `wa.me` con el mensaje ya escrito y el Dueño lo envía desde su propio Wha
 | POST/PUT | `/api/labor-services[/{id}]` | solo Dueño | Alta y edición; el código es único |
 | GET | `/api/quotes?status=&customerId=&workOrderId=&from=&to=` | Owner o Cliente | Cotizaciones visibles; `from`/`to` por fecha de creación |
 | GET | `/api/quotes/{id}` | Owner o Cliente | Detalle con líneas y totales |
-| POST | `/api/quotes` | Owner | Cotización en blanco para un cliente |
+| POST | `/api/quotes` | Owner | Cotización en blanco para un cliente. Sin orden: basta el cliente y el motivo |
 | POST | `/api/quotes/from-work-order` | Owner | La arma con los repuestos y pasos de la orden |
-| PUT | `/api/quotes/{id}` | Owner | Vigencia, notas e impuesto |
+| PUT | `/api/quotes/{id}` | Owner | Vigencia, notas, motivo e impuesto |
+| POST | `/api/quotes/{id}/work-order` | Owner | **Abre la orden** de la cotización y las empareja |
+| POST | `/api/quotes/{id}/sale` | Owner | **La cobra** como venta de mostrador, sin abrir orden |
 | POST/PUT/DELETE | `/api/quotes/{id}/lines[/{lineId}]` | Owner | Líneas; recalcula totales. Con `updateCatalog` el precio queda también en el repuesto o en el servicio (**solo el Dueño**) |
 | POST | `/api/quotes/{id}/send` | Owner | La marca enviada y devuelve el link de WhatsApp |
 | GET | `/api/quotes/{id}/work-order-photos` | Owner | Fotos de su orden, para elegir cuáles mandar |
@@ -332,6 +334,34 @@ link `wa.me` con el mensaje ya escrito y el Dueño lo envía desde su propio Wha
 | GET | `/public/quotes/{token}` | **anónimo** | La cotización que abre el cliente |
 | POST | `/public/quotes/{token}/respond` | **anónimo** | Aprobar o rechazar |
 | GET | `/public/quotes/{token}/pdf` | **anónimo** | PDF sin login |
+
+**La cotización puede nacer sin orden y terminar en una de dos cosas.** `POST /api/quotes`
+solo necesita el cliente —y el vehículo, si se sabe cuál—: es el presupuesto del que llama a
+preguntar cuánto le sale, antes de que nadie abra nada. El `reason` es la falla que reporta,
+va aparte de `notes` —que son las condiciones del presupuesto, las que salen impresas al pie—
+y es lo que después se vuelve la descripción de la orden.
+
+De ahí salen dos caminos, y una cotización toma **uno solo y una sola vez**: si ya tiene
+`workOrderId` o `saleId`, los dos responden 409. No hay estado `Converted` en `QuoteStatus`:
+«convertida» se deduce de esos dos campos (`isConverted`), para no tocar un enum que leen el
+panel, la app, el PDF y la página pública.
+
+- **`POST /api/quotes/{id}/work-order`** — el vehículo se queda en el taller. Copia la mano de
+  obra cotizada como **pasos**, cada uno con el precio que el cliente aprobó escrito a mano:
+  manda sobre el del catálogo, porque el catálogo pudo subir entre la cotización y la orden.
+  Los repuestos **no** se copian aquí —entran con «traer los de la cotización», que los deja
+  por confirmar sin tocar la bodega—. Si la cotización venía de un requerimiento, lo marca
+  convertido: la falla no puede quedar en la bandeja esperando que alguien la apruebe otra vez.
+- **`POST /api/quotes/{id}/sale`** — mostrador: el cliente se lleva los repuestos o el trabajo
+  es de veinte minutos. **Descuenta la bodega en el acto**, así que falla entera y dice cuál
+  repuesto si no hay existencia: una venta a medias no se arregla después. Lo que la cotización
+  marcó como comprado afuera entra como línea de texto, sin repuesto del catálogo detrás —nunca
+  entró a la bodega y no puede salir de ella—. La tasa es la que se congeló al cotizar; **ojo
+  con pedir `fiscal: true`** sobre una cotización armada sin ISV en un taller que lo cobra por
+  encima: la factura sale por más de lo que el cliente aprobó.
+
+El borrador no se convierte —el cliente no lo ha visto— ni lo rechazado. Lo **vencido sí**: el
+que aparece a los veinte días no es un error del sistema.
 
 **Las fotos del técnico llegan a la cotización copiándolas.** El Técnico fotografía en la
 orden y en sus pasos; a Cotizaciones no entra —ahí están los precios— y así debe seguir. Pero

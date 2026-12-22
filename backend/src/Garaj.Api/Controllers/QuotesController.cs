@@ -2,6 +2,8 @@ using Garaj.Api.Services;
 using Garaj.Application.Common;
 using Garaj.Application.Media;
 using Garaj.Application.Quotes;
+using Garaj.Application.Sales;
+using Garaj.Application.WorkOrders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -122,6 +124,27 @@ public class QuotesController(IQuoteService service, IMediaService media) : Cont
     public async Task<ActionResult<QuoteDetailDto>> RemoveLine(
         Guid id, Guid lineId, CancellationToken ct)
         => Ok(await service.RemoveLineAsync(id, lineId, ct));
+
+    /// <summary>
+    /// Abre la orden de trabajo de esta cotización: el vehículo se queda en el taller. Copia
+    /// la mano de obra aprobada como pasos; los repuestos entran después con «traer los de la
+    /// cotización», que los deja por confirmar sin tocar la bodega.
+    /// </summary>
+    [HttpPost("{id:guid}/work-order")]
+    [Authorize(Policy = AppPolicies.ManagementOnly)]
+    public async Task<ActionResult<WorkOrderDetailDto>> ConvertToWorkOrder(
+        Guid id, ConvertQuoteToWorkOrderRequest request, CancellationToken ct)
+        => Ok(await service.ConvertToWorkOrderAsync(id, request, ct));
+
+    /// <summary>
+    /// La cobra como venta de mostrador, sin abrir orden. Descuenta la bodega en el acto, así
+    /// que se niega entera —y dice cuál repuesto— si falta existencia.
+    /// </summary>
+    [HttpPost("{id:guid}/sale")]
+    [Authorize(Policy = AppPolicies.ManagementOnly)]
+    public async Task<ActionResult<SaleDetailDto>> ConvertToSale(
+        Guid id, ConvertQuoteToSaleRequest request, CancellationToken ct)
+        => Ok(await service.ConvertToSaleAsync(id, request, ct));
 
     /// <summary>La marca como enviada y devuelve el link de WhatsApp con el mensaje armado.</summary>
     [HttpPost("{id:guid}/send")]

@@ -69,6 +69,67 @@ public class RespondToQuoteValidator : AbstractValidator<RespondToQuoteRequest>
     public RespondToQuoteValidator() => RuleFor(x => x.Note).MaximumLength(1000);
 }
 
+/// <summary>La cotización suelta: la que no nace de una orden sino de una falla reportada.</summary>
+public class CreateQuoteValidator : AbstractValidator<CreateQuoteRequest>
+{
+    public CreateQuoteValidator()
+    {
+        RuleFor(x => x.CustomerId).NotEmpty().WithMessage("Diga de qué cliente es.");
+        RuleFor(x => x.Reason).MaximumLength(500);
+        RuleFor(x => x.Notes).MaximumLength(2000);
+
+        RuleFor(x => x.TaxRate)
+            .InclusiveBetween(0, 100).When(x => x.TaxRate is not null)
+            .WithMessage("El impuesto va de 0 a 100.");
+    }
+}
+
+public class UpdateQuoteValidator : AbstractValidator<UpdateQuoteRequest>
+{
+    public UpdateQuoteValidator()
+    {
+        RuleFor(x => x.Reason).MaximumLength(500);
+        RuleFor(x => x.Notes).MaximumLength(2000);
+
+        RuleFor(x => x.TaxRate)
+            .InclusiveBetween(0, 100).When(x => x.TaxRate is not null)
+            .WithMessage("El impuesto va de 0 a 100.");
+    }
+}
+
+/// <summary>Abrir la orden de una cotización aprobada.</summary>
+public class ConvertQuoteToWorkOrderValidator : AbstractValidator<ConvertQuoteToWorkOrderRequest>
+{
+    public ConvertQuoteToWorkOrderValidator()
+    {
+        RuleFor(x => x.Description).MaximumLength(2000);
+
+        RuleFor(x => x.MileageIn)
+            .GreaterThanOrEqualTo(0).When(x => x.MileageIn is not null)
+            .WithMessage("El kilometraje no puede ser negativo.");
+    }
+}
+
+/// <summary>Cobrar la cotización como venta de mostrador.</summary>
+public class ConvertQuoteToSaleValidator : AbstractValidator<ConvertQuoteToSaleRequest>
+{
+    public ConvertQuoteToSaleValidator()
+    {
+        RuleFor(x => x.PaymentMethod).IsInEnum().WithMessage("Diga con qué se paga.");
+
+        RuleFor(x => x.InitialPayment)
+            .GreaterThanOrEqualTo(0).When(x => x.InitialPayment is not null)
+            .WithMessage("El abono no puede ser negativo.");
+
+        RuleFor(x => x.CustomerTaxId).MaximumLength(20);
+        RuleFor(x => x.CustomerName).MaximumLength(200);
+
+        RuleFor(x => x.WarrantyDays)
+            .InclusiveBetween(0, 3650).When(x => x.WarrantyDays is not null)
+            .WithMessage("La garantía va de 0 a 3650 días.");
+    }
+}
+
 /// <summary>
 /// El PDF de la cotización enseña seis fotos. El tope de aquí es más alto porque la galería
 /// de la pantalla las enseña todas; lo que evita es que una llamada traiga media bodega.

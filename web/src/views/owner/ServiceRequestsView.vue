@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { errorMessage } from '@/api/client'
-import { serviceRequestsApi, usersApi } from '@/api/garaj'
+import { quotesApi, serviceRequestsApi, usersApi } from '@/api/garaj'
 import ErrorNote from '@/components/ErrorNote.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import FilterChip from '@/components/FilterChip.vue'
@@ -85,6 +85,36 @@ async function approve(request: ServiceRequest) {
     await router.push({ name: 'work-order', params: { id: workOrderId } })
   } catch (e) {
     error.value = errorMessage(e, 'No se pudo aprobar el requerimiento.')
+  } finally {
+    busyId.value = null
+  }
+}
+
+/**
+ * Cotizar la falla sin abrir orden: el cliente quiere saber cuánto le sale antes de dejar el
+ * vehículo. El requerimiento se queda pendiente —todavía no entró nada al taller— y la
+ * cotización queda amarrada a él, así que al convertirla después la bandeja se limpia sola.
+ */
+async function cotizar(request: ServiceRequest) {
+  busyId.value = request.id
+  error.value = ''
+
+  try {
+    const cotizacion = await quotesApi.create({
+      customerId: request.customerId,
+      branchId: request.branchId,
+      ...(request.vehicleId
+        ? { vehicleId: request.vehicleId }
+        : request.asset
+          ? { equipmentId: request.asset.id }
+          : {}),
+      serviceRequestId: request.id,
+      reason: request.description,
+    })
+
+    await router.push({ name: 'quotes', query: { id: cotizacion.id } })
+  } catch (e) {
+    error.value = errorMessage(e, 'No se pudo crear la cotización.')
   } finally {
     busyId.value = null
   }
@@ -182,6 +212,15 @@ onMounted(async () => {
 
           <button type="button" :disabled="busyId === request.id" @click="approve(request)">
             Aprobar y abrir orden
+          </button>
+          <!-- El que primero quiere saber cuánto: se cotiza y el requerimiento espera. -->
+          <button
+            type="button"
+            class="secondary"
+            :disabled="busyId === request.id"
+            @click="cotizar(request)"
+          >
+            Cotizar
           </button>
           <button
             type="button"

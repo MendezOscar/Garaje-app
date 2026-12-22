@@ -5,6 +5,7 @@ import {
   branchesApi,
   customersApi,
   equipmentApi,
+  quotesApi,
   serviceRequestsApi,
   usersApi,
   vehiclesApi,
@@ -20,6 +21,7 @@ import {
   type Customer,
   type Equipment,
   type EquipmentType,
+  type QuoteDetail,
   type User,
   type Vehicle,
   type WorkOrderDetail,
@@ -37,7 +39,7 @@ import {
  * use el sistema y todo acabe otra vez en un cuaderno.
  */
 /**
- * Dos modos con la misma hoja de recepción, porque el mostrador es el mismo:
+ * Tres modos con la misma hoja de recepción, porque el mostrador es el mismo:
  *
  * - `request` registra un requerimiento, que alguien tendrá que aprobar. Es lo que se hace
  *   cuando el cliente llama para pedir cita.
@@ -45,11 +47,15 @@ import {
  *   patio: pedirle al mostrador que registre un requerimiento y luego lo apruebe es hacerle
  *   dar dos vueltas para llegar al mismo sitio.
  *
+ * - `quote` cotiza sin abrir nada: el que llama a preguntar cuánto le sale. El vehículo no
+ *   está en el patio y puede que nunca llegue, así que abrirle una orden sería ensuciar el
+ *   tablero con trabajo que nadie va a hacer.
+ *
  * Y dos presentaciones: `panel` es el bloque plegable de la bandeja de requerimientos;
  * `page`, la pantalla propia de «Recibir vehículo», donde el formulario ya está abierto.
  */
 const props = withDefaults(
-  defineProps<{ mode?: 'request' | 'order'; variant?: 'panel' | 'page' }>(),
+  defineProps<{ mode?: 'request' | 'order' | 'quote'; variant?: 'panel' | 'page' }>(),
   { mode: 'request', variant: 'panel' },
 )
 
@@ -60,6 +66,8 @@ const props = withDefaults(
  */
 const emit = defineEmits<{
   created: [orden: WorkOrderDetail | null]
+  /** La cotización recién abierta, para irse a ponerle líneas. */
+  cotizada: [cotizacion: QuoteDetail]
   contexto: [
     {
       vehicle: Vehicle | null
@@ -329,13 +337,26 @@ async function saveVehicle() {
  * hoja y al final resulta que deja el vehículo la semana que viene. Guardarlo como
  * requerimiento evita teclear todo otra vez, y no abre una orden de un vehículo que no está.
  */
-async function submit(modo: 'request' | 'order' = props.mode) {
-  if (!form.value.vehicleId || !form.value.branchId) {
+async function submit(modo: 'request' | 'order' | 'quote' = props.mode) {
+  // Para cotizar basta el cliente: se puede presupuestar un trabajo del que todavía no se
+  // sabe en qué vehículo va a ir.
+  if (!form.value.vehicleId && modo !== 'quote') {
     error.value = `Elija el ${vocabulario.value.activo} y la sucursal.`
     return
   }
+  if (!form.value.branchId) {
+    error.value = 'Elija la sucursal.'
+    return
+  }
+  if (modo === 'quote' && !customer.value) {
+    error.value = 'Elija de qué cliente es la cotización.'
+    return
+  }
   if (!form.value.description.trim()) {
-    error.value = `Escriba por qué entra el ${vocabulario.value.activo}.`
+    error.value =
+      modo === 'quote'
+        ? 'Escriba qué se cotiza: es lo que después dice la orden.'
+        : `Escriba por qué entra el ${vocabulario.value.activo}.`
     return
   }
 
@@ -343,8 +364,20 @@ async function submit(modo: 'request' | 'order' = props.mode) {
   error.value = ''
   try {
     let creada: WorkOrderDetail | null = null
+    let cotizacion: QuoteDetail | null = null
 
-    if (modo === 'order') {
+    if (modo === 'quote') {
+      cotizacion = await quotesApi.create({
+        customerId: customer.value!.id,
+        branchId: form.value.branchId,
+        ...(form.value.vehicleId
+          ? esDeEquipos.value
+            ? { equipmentId: form.value.vehicleId }
+            : { vehicleId: form.value.vehicleId }
+          : {}),
+        reason: form.value.description.trim() || undefined,
+      })
+    } else if (modo === 'order') {
       const orden = await workOrdersApi.create({
         branchId: form.value.branchId,
         ...(esDeEquipos.value
@@ -373,11 +406,17 @@ async function submit(modo: 'request' | 'order' = props.mode) {
 
     reset()
     if (props.variant === 'panel') open.value = false
-    emit('created', creada)
+
+    if (cotizacion) emit('cotizada', cotizacion)
+    else emit('created', creada)
   } catch (e) {
     error.value = errorMessage(
       e,
-      modo === 'order' ? 'No se pudo abrir la orden.' : 'No se pudo registrar el requerimiento.',
+      modo === 'quote'
+        ? 'No se pudo crear la cotización.'
+        : modo === 'order'
+          ? 'No se pudo abrir la orden.'
+          : 'No se pudo registrar el requerimiento.',
     )
   } finally {
     busy.value = false
@@ -429,10 +468,16 @@ onMounted(async () => {
   <article :class="variant === 'page' ? 'hoja' : 'panel'">
     <header v-if="variant === 'panel'">
       <div>
-        <h2>Registrar un requerimiento</h2>
+        <h2>{{ mode === 'quote' ? 'Nueva cotización' : 'Registrar un requerimiento' }}</h2>
         <p class="muted small">
-          Para el {{ vocabulario.activo }} que llega al mostrador sin que el cliente use la
-          aplicación.
+          <template v-if="mode === 'quote'">
+            Para el que llama a preguntar cuánto le sale, sin abrir orden ni esperar a que
+            traiga el {{ vocabulario.activo }}.
+          </template>
+          <template v-else>
+            Para el {{ vocabulario.activo }} que llega al mostrador sin que el cliente use la
+            aplicación.
+          </template>
         </p>
       </div>
       <button type="button" @click="open = !open">{{ open ? 'Cerrar' : 'Nuevo' }}</button>
@@ -582,7 +627,7 @@ onMounted(async () => {
         </section>
 
         <section class="paso">
-          <p class="paso-titulo">3 · El ingreso</p>
+          <p class="paso-titulo">{{ mode === 'quote' ? '3 · La cotización' : '3 · El ingreso' }}</p>
 
           <div class="campos">
             <label v-if="!esDeEquipos">
@@ -620,7 +665,7 @@ onMounted(async () => {
           </div>
 
           <label>
-            Motivo de ingreso
+            {{ mode === 'quote' ? 'Qué se cotiza' : 'Motivo de ingreso' }}
             <textarea
               v-model="form.description"
               rows="3"
@@ -640,7 +685,13 @@ onMounted(async () => {
 
         <div class="actions">
           <button type="submit" :disabled="busy">
-            {{ mode === 'order' ? 'Abrir orden' : 'Registrar requerimiento' }}
+            {{
+              mode === 'order'
+                ? 'Abrir orden'
+                : mode === 'quote'
+                  ? 'Cotizar'
+                  : 'Registrar requerimiento'
+            }}
           </button>
           <!-- El vehículo que no se quedó hoy: la hoja ya está llena, y guardarla como
                requerimiento evita teclearla otra vez cuando vuelva. -->

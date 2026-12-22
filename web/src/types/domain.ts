@@ -909,6 +909,9 @@ export interface QuoteListItem {
   respondedAt: string | null
   createdAt: string
   isExpired: boolean
+  /** La venta en que se cobró, si se convirtió en venta de mostrador. */
+  saleId: string | null
+  saleNumber: string | null
 }
 
 export interface QuoteDetail extends Omit<QuoteListItem, 'vehicleLabel'> {
@@ -917,6 +920,10 @@ export interface QuoteDetail extends Omit<QuoteListItem, 'vehicleLabel'> {
   plate: string | null
   serviceRequestId: string | null
   notes: string | null
+  /** La falla reportada: lo que se cotiza, y después la descripción de la orden. */
+  reason: string | null
+  /** Si ya terminó en una orden o en una venta. Se deduce, no es un estado. */
+  isConverted: boolean
   subtotal: number
   discountTotal: number
   taxRate: number

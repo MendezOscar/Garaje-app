@@ -12,6 +12,7 @@ class VehicleOption {
     required this.label,
     required this.customerName,
     required this.searchTerm,
+    this.customerId,
     this.mileage,
   });
 
@@ -22,6 +23,7 @@ class VehicleOption {
           json['model'] as String,
           if (json['plate'] != null) '· ${json['plate']}',
         ].join(' '),
+        customerId: json['customerId'] as String?,
         customerName: json['customerName'] as String? ?? '',
         searchTerm: (json['plate'] ?? json['brand']) as String,
         mileage: json['mileage'] as int?,
@@ -40,6 +42,7 @@ class VehicleOption {
         json['model'] as String,
         if (identificador != null) '· $identificador',
       ].join(' '),
+      customerId: json['customerId'] as String?,
       customerName: json['customerName'] as String? ?? '',
       searchTerm: identificador ?? json['brand'] as String,
     );
@@ -50,6 +53,9 @@ class VehicleOption {
 
   /// Con qué buscarlo para volver a encontrarlo: la placa, o la marca si no tiene.
   final String searchTerm;
+
+  /// De quién es. Lo necesita la cotización, que va a nombre del cliente y no del vehículo.
+  final String? customerId;
 
   /// Vacío para el Cliente, que solo ve los suyos; el taller necesita saber de quién es.
   final String customerName;
