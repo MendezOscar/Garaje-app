@@ -11,6 +11,47 @@ Dos reglas que no son de estilo sino de la tienda:
 
 ---
 
+## 1.12.0 (26)
+
+### Google Play — «Novedades» (es-419)
+
+```
+Cotice sin abrir una orden.
+
+Ahora el que solo llama a preguntar cuánto le sale ya tiene su cotización: hágala desde Cotizaciones, o de un toque desde el requerimiento que le mandó el cliente.
+
+Y cuando él la apruebe, usted decide: ábrala como orden de trabajo —la mano de obra entra con el precio que él aceptó— o cóbrela de una vez como venta, con o sin factura.
+
+Cotizaciones también está en la app, con el editor de líneas completo.
+```
+
+### App Store — «Novedades de esta versión»
+
+```
+Cotice sin abrir una orden.
+
+LA COTIZACIÓN YA NO NECESITA UNA ORDEN
+· El que llama solo a preguntar cuánto le sale ya no lo obliga a abrir una orden de trabajo:
+  en Cotizaciones elija el vehículo, escriba qué se cotiza y póngale las líneas.
+· Desde la bandeja de Requerimientos también sale «Cotizar»: lo que reportó el cliente queda
+  de motivo y no hay que volver a teclearlo.
+· Se manda por WhatsApp igual que siempre, y el cliente responde desde el mismo enlace.
+
+APROBADA, USTED DECIDE A DÓNDE VA
+· «Abrir la orden»: el motivo se vuelve la descripción y la mano de obra entra con el precio
+  que el cliente aceptó, aunque el catálogo diga otro. Los repuestos se traen después con el
+  botón de siempre, para que nada salga de bodega sin que usted lo confirme.
+· «Cobrar ahora»: la venta rápida del que llega, paga y se lleva. Elija la forma de pago y si
+  lleva factura. Esa sí mueve la bodega en el acto.
+· Una cotización se convierte una sola vez, así que el doble toque no le duplica el trabajo.
+
+COTIZACIONES EN EL TELÉFONO
+· Pantalla propia, con sus filtros —pendientes, borradores, aprobadas— y el editor de líneas
+  completo: repuestos, mano de obra, precios y descuentos.
+```
+
+---
+
 ## 1.11.0 (25)
 
 ### Google Play — «Novedades» (es-419)
